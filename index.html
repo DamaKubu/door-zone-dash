@@ -94,6 +94,10 @@ h2 { margin: 0; font-size: 34px; }
 .room.amber .bar u { background: #e0a030; }
 .room.red .bar u { background: #d8342c; }
 .room small { color: var(--dim); font-weight: 500; }
+.room .sense { color: var(--hot); }
+.room .sense:empty { display: none; }
+.warn .pressure { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.warn .pressure u { display: block; height: 100%; width: 0; background: #ff8a3d; }
 @media (max-width: 600px) { .room { bottom: calc(env(safe-area-inset-bottom, 0px) + 62px); } }
 .card .roomline { font: 500 13px var(--mono); color: var(--ink); max-width: 34em; margin: 10px auto 0; line-height: 1.45; }
 .card .roomline a { color: var(--hot); }
@@ -135,8 +139,8 @@ h2 { margin: 0; font-size: 34px; }
   <button type="button" class="close" id="closeSettings">Done</button>
 </div>
 <div class="pop" id="pop"></div>
-<div class="warn" id="warn" hidden>▲ car behind</div>
-<div class="room" id="room" hidden><span><b id="roomFree"></b> <small id="roomText"></small></span><div class="bar"><u id="roomBar"></u><i id="roomNeed"></i></div></div>
+<div class="warn" id="warn" hidden><span id="warnText">▲ car behind</span><i class="pressure"><u id="pressureBar"></u></i></div>
+<div class="room" id="room" hidden><span><b id="roomFree"></b> <small id="roomText"></small></span><span class="sense" id="sense"></span><div class="bar"><u id="roomBar"></u><i id="roomNeed"></i></div></div>
 <div class="ride" id="ride" hidden>CAR SURF <i><u id="rideBar"></u></i> +<b id="rideCoins">0</b></div>
 <div class="ride kerbhint" id="kerb" hidden></div>
 <div class="ride walk" id="walk" hidden>SIDEWALK <i><u id="walkBar"></u></i></div>
@@ -753,6 +757,41 @@ function oneWayAt(s) {   // 1 in a one-way block, 0 in a two-way one, easing acr
   }
   return w;
 }
+// the street guide on the road: metres back and ahead, where the lane tint starts and ends, most dots
+const GUIDE_BACK = 3, GUIDE_AHEAD = 45, GUIDE_TINT = [3, 38], GUIDE_MAX = 1400, GUIDE_Y = 0.1, GUIDE_ACROSS = 7;
+const GUIDE_COLOURS = [new THREE.Color(0x3fae4f), new THREE.Color(0xe0a030), new THREE.Color(0xd8342c)], GUIDE_HATCH = new THREE.Color(0xe0a030);
+function guideDot() {   // a round dot for the street guide
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.beginPath(); g.arc(16, 16, 14, 0, Math.PI * 2); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+const guideGeo = new THREE.BufferGeometry(), guidePos = new Float32Array(GUIDE_MAX * 3), guideCol = new Float32Array(GUIDE_MAX * 3);
+guideGeo.setAttribute("position", new THREE.BufferAttribute(guidePos, 3)); guideGeo.setAttribute("color", new THREE.BufferAttribute(guideCol, 3));
+const guide = new THREE.Points(guideGeo, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, map: guideDot(), alphaTest: 0.5 }));
+guide.frustumCulled = false; scene.add(guide);
+function updateGuide() {   // on the road ahead: the door zone hatched 1 m out from the parked cars, and the lanes tinted by how much room there is
+  let n = 0;
+  const put = (x, s, colour, k) => {
+    if (n >= GUIDE_MAX) { return; }
+    guidePos[n * 3] = x; guidePos[n * 3 + 1] = GUIDE_Y; guidePos[n * 3 + 2] = -s;
+    guideCol[n * 3] = colour.r * k; guideCol[n * 3 + 1] = colour.g * k; guideCol[n * 3 + 2] = colour.b * k; n++;
+  };
+  const from = Math.ceil((P.s - GUIDE_BACK) * 2) / 2;
+  for (let s = from; s < P.s + GUIDE_AHEAD; s += 0.5) {
+    if (parkedCarAt(s - 0.25, s + 0.25)) {
+      const edge = hardLine(s);
+      for (let j = 0; j < 3; j++) { put(edge - ((s * 2 + j * 3) % 9) / 9, s, GUIDE_HATCH, 0.85); }   // diagonal hatching across the 1 m door zone
+    }
+    const d = s - P.s;
+    if (d < GUIDE_TINT[0] || d > GUIDE_TINT[1]) { continue; }
+    const room = passAt(s);
+    if (!room) { continue; }
+    const fade = 0.8 - 0.4 * (d - GUIDE_TINT[0]) / (GUIDE_TINT[1] - GUIDE_TINT[0]), x0 = laneX(2, s), x1 = laneX(0, s) - 0.7, shift = (s * 2) % 2 / 2;
+    for (let j = 0; j < GUIDE_ACROSS; j++) { put(x0 + (x1 - x0) * (j + shift) / GUIDE_ACROSS, s, GUIDE_COLOURS[room.cls], fade); }
+  }
+  guideGeo.setDrawRange(0, n);
+  guideGeo.attributes.position.needsUpdate = true; guideGeo.attributes.color.needsUpdate = true;
+}
 function passAt(s) {   // scanned free width and pass class where you are; null in a crossing
   for (const q of segs) {
     if (s >= q.S && s <= q.S + q.len) {
@@ -761,6 +800,14 @@ function passAt(s) {   // scanned free width and pass class where you are; null 
     }
   }
   return null;
+}
+function sideShare(level) {   // share of the block, on the side you ride, with a legal pass outside the door zone
+  const cls = level.stations.cls;
+  let n = 0;
+  for (const c of cls) {
+    if (c === 0) { n++; }
+  }
+  return Math.round(100 * n / cls.length);
 }
 function blockAt(s) {   // the block you are riding into: it counts from a few metres before its first kerb
   let here = null;
@@ -982,7 +1029,7 @@ const CAR_TYPES = {   // length, width, roof height, top of the lower body, cabi
 };
 const CAR_KINDS = ["sedan", "sedan", "hatch", "hatch", "suv", "taxi", "pickup"], LOW_CAR_KINDS = ["sedan", "hatch", "taxi"];
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1), UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 14);
-const GLASS = mat(0x1b2633), TRIM = mat(0x23262b), TYRE = mat(0x141517), HUB = mat(0xb8bec7), LAMP = mat(0xfff1c8, 0xfff1c8), BUS_RED = mat(0xc0392b);
+const INDICATOR = mat(0xffa000, 0xffa000), GLASS = mat(0x1b2633), TRIM = mat(0x23262b), TYRE = mat(0x141517), HUB = mat(0xb8bec7), LAMP = mat(0xfff1c8, 0xfff1c8), BUS_RED = mat(0xc0392b);
 function part(g, material, w, h, l, x, y, z) {
   const m = new THREE.Mesh(UNIT_BOX, material); m.scale.set(w, h, l); m.position.set(x, y, z); g.add(m);
   return m;
@@ -1031,7 +1078,10 @@ function makeVehicle(type, colour) {
   for (const z of [-axle, axle]) {
     for (const x of [-W / 2 + 0.06, W / 2 - 0.06]) { wheels.push(carWheel(g, t.r, x, z)); }
   }
-  g.userData.wheels = wheels; g.userData.wheelR = t.r; g.userData.tail = tail; g.userData.braking = false;
+  const ind = new THREE.Group(); ind.visible = false; ind.userData.keep = true; g.add(ind);   // right-hand indicators, front and back
+  part(ind, INDICATOR, 0.08, 0.12, 0.2, W / 2 - 0.02, t.body - 0.15, front + 0.15); part(ind, INDICATOR, 0.2, 0.12, 0.06, W / 2 - 0.2, t.body - 0.15, L / 2 + 0.03);
+  bake(ind);
+  g.userData.wheels = wheels; g.userData.wheelR = t.r; g.userData.tail = tail; g.userData.braking = false; g.userData.ind = ind;
   return bake(g, tail);
 }
 function spinWheels(mesh, dist) {   // turn the wheels for so many metres travelled
@@ -1141,12 +1191,28 @@ const LIVES = 3, RESPAWN_AHEAD = 6, RESPAWN_GHOST = 2;   // hearts per run (prac
 const HEAD_ON_COINS = 6, HEAD_ON_REACH = 0.8;   // coins for a hop off an oncoming roof (times the chain); coming down this close above its roof counts as touching it
 const TRUCK_REACH = 1.4;   // jumped or dropped from a car roof and still this high: a truck's back is a ledge you pull yourself onto, not a wall   // people walk at 1.4 m/s; pass one closer than this for a bonus
 const SURF_TIME = 3.5, SURF_COIN_EVERY = 0.5, SURF_X = -0.6;   // riding a car from behind: how long, a coin every half second
-const BEHIND_KEEP = 130;
+const BEHIND_KEEP = 130;   // keep the street and obstacles this far behind you so the crash replay has them
+// traffic: every car keeps a safe gap with the intelligent driver model (accelerates smoothly, brakes for the car ahead).
+// SF's limit is 25 mph (11 m/s). Middle-lane traffic is held up (35-60% of your speed, never over the limit); oncoming cars come
+// in platoons with gaps; each crossing has a signal that stops cars at the block end and lets the queue pull away together;
+// a few middle-lane cars indicate and turn right at the next crossing; oncoming buses stop at a stop.
+const PASS_EXTRA = 7;   // a car from behind wants to be this much faster than you
+const SPEED_LIMIT = 11.2, IDM_A = 1.6, IDM_B = 2.5, IDM_T = 1.2, IDM_S0 = 2.5, IDM_LOOK = 60;
+const SIGNAL_CYCLE = 16, SIGNAL_RED = 6, SIGNAL_OFFSET = 4.1, SIGNAL_LOOK = 45;   // seconds; red part of it; shift per crossing; metres before the line a car starts to stop
+const SLOW_SHARE = [0.35, 0.6], TURN_SHARE = 0.3, TURN_TIME = 2.2, TURN_WIDE = 9, INDICATE_AT = 40;
+const ONCOMING_PLATOON = [2, 5], ONCOMING_HEADWAY = [1.2, 2.0], ONCOMING_GAP = [1.5, 3.5], ONCOMING_V = [9.5, 12];
+const BUS_STOP_AHEAD = [40, 80], BUS_DWELL = 6, TRAFFIC = new Set(["slow", "car", "van", "truck"]);
 // room to pass (paper "Room to pass a cyclist"): a legal pass needs 4.55 m of free width (car 1.85 + 0.91 gap + rider 0.79 + 1 m door zone).
 // Every half metre of each block carries the scanned free width and a class: 0 a legal pass outside the door zone, 1 only if you ride in it, 2 none.
 // Cars from behind keep to it: they wait behind you where there is no legal pass for where you ride, and a few squeeze past anyway.
 const PASS_NEED = 4.55, ROOM_BAR_MAX = 7, ROOM_WORDS = ["room to pass", "pass only in the door zone", "no room to pass"], ROOM_CLASS = ["", "amber", "red"];
-const HOLD_GAP = 6, HOLD_HONK = 3, SQUEEZE_CHANCE = 0.35, HELD_BONUS = 3;   // a waiting car sits this far back; honks after this long; share of drivers who squeeze past anyway; coins when one waited and then passed legally   // keep the street and obstacles this far behind you so the crash replay has them
+// The squeeze: on amber a car tailgates while you hold the lane, then overtakes anyway (a CLOSE PASS beside the middle lane; on the
+// centre line it clips you). Move into the door zone and it passes safely, but that block's doors get busier. On red any overtake is a
+// close pass: hold the centre line and it waits, then HELD YOUR LANE when the street widens. On green cars pass with 3 ft whatever you do.
+const HOLD_GAP = 6, TAIL_GAP = 2.2, PRESSURE_AMBER = 2.6, PASS_LOOK = 25, PRESSURE_RED = 1.4, HELD_BASE = 2, HELD_MIN = 1.5;   // metres behind you; seconds until it goes anyway; red: seconds before a squeeze if you're not on the centre line
+const CLOSE_PASS_X = 1.25, WIDE_PASS_X = 1.4, IN_AND_OUT_TIME = 2.5, IN_AND_OUT_BONUS = 2, SENSE_MAX = 4;   // how close a close pass comes; how far a green pass swings out; back out of the door zone this soon
+const PASSER_EVERY = [1.3, 0.42, 0.38];   // cars from behind come more often where the street is narrow (multiplier on the gap between them)
+const DOOR_ZONE_CHECK = 0.5, DOOR_ZONE_RATE = [0.12, 0.28, 0.28], DOOR_HOT = 1.8, DOOR_AHEAD = [18, 40];   // doors popping up while you ride the door zone: chance per check by class, more the longer you stay
 let passers = [], scenery = [], nextPasser = 0, nextOncoming = 0, nextWalker = 0;
 let run = { lives: LIVES, style: 0, best: null };   // across the hearts of one run: style points so far and its best crash
 let mode = "menu", P = null, objs = [], coins = [], nextPat = 0, runT = 0, best = store.get("dash-best", 0), fx = [], slow = 0, shake = 0;
@@ -1156,7 +1222,7 @@ function reset() {
   for (const o of passers.concat(scenery)) scene.remove(o.mesh); passers = []; scenery = [];
   for (const q of segs) { scene.remove(q.group); if (q.d.dots) { scene.remove(q.d.dots); } if (q.cross) { scene.remove(q.cross); } } segs = []; laneCache.clear(); rawCache.clear(); clipCache.clear(); walkCache.clear();
   while (segs.length < 3) addSeg();
-  P = { s: 6, room: [0, 0, 0], lane: 0, prevLane: 0, t: 1, ox: 0, x: 0, y: 0, vy: 0, air: false, v: 9, coins: 0, dist: 0, dead: false,
+  P = { s: 6, room: [0, 0, 0], lookX: 0, sense: 1, zoneT: 0, hotBlock: -1, inOutT: 0, lane: 0, prevLane: 0, t: 1, ox: 0, x: 0, y: 0, vy: 0, air: false, v: 9, coins: 0, dist: 0, dead: false,
     jumpBuf: 0, coyote: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, chain: 0, lastRoof: null, headOn: 0, onCar: null, walkT: 0, walkFine: 0, takeoffY: 0, hurts: [], hurtT: 0, wantDown: false, wantUp: false, kerbT: 0, kerbGap: null };
   P.x = laneX(0, P.s);
   cam.x = P.x; cam.y = 3.4; cam.lx = P.x; cam.ly = 0.9;
@@ -1298,11 +1364,21 @@ function place(kind, lane, s, hinge, opts) {
     const van = kind === "van", type = van ? "van" : pick(kind === "oncoming" ? LOW_CAR_KINDS : CAR_KINDS), colour = pick(CAR_COLOURS);
     const len = CAR_TYPES[type].L, h = CAR_TYPES[type].H, mesh = makeVehicle(type, colour);
     // slow traffic brakes, creeps and pulls away again: its speed swings around base; you meet it about where you'd expect
-    const base = kind === "slow" ? 3 + Math.random() * 4 : 0, phase = Math.random() * 6.28;
-    const speed = kind === "slow" ? base * 0.6 : kind === "oncoming" ? -(8 + Math.random() * 4) : 0;
+    const base = kind === "slow" ? Math.min(SPEED_LIMIT, P.v * (SLOW_SHARE[0] + Math.random() * (SLOW_SHARE[1] - SLOW_SHARE[0]))) : 0, phase = Math.random() * 6.28;
+    let speed = 0;
+    if (kind === "slow") { speed = base * 0.8; }
+    if (kind === "oncoming") { speed = -(8 + Math.random() * 4); }
     const s0 = s - speed * tMeet;   // where it has to start so you meet it at s
+    if (kind === "slow" && objs.some((f) => f.lane === lane && !f.speed && f.s + f.len > s0 - len - 3 && f.s < s)) {   // something standing in its way before you'd meet it
+      for (let k = 0; k < 6; k++) { addCoin(lane, s + k * 2.2, 0.9); }
+      dropMesh(mesh); return;
+    }
     if (kind === "oncoming") { mesh.rotation.y = Math.PI; }
     const o = { kind, lane, s: s0 - len / 2, len, h, mesh, speed, base, phase, platform: !van, xOff: 0 };
+    if (kind === "slow" && Math.random() < TURN_SHARE) {
+      const line = segs.find((q) => q.S + q.len > s + len);
+      if (line) { o.turnAt = line.S + line.len; }
+    }
     if (kind === "car") {   // double-parked: nosed in towards the kerb, hazards on, and a door may open on either side
       o.xOff = 0.3; mesh.rotation.y = -0.06; addHazards(mesh, len, 0.75, 0.75);
     }
@@ -1434,15 +1510,15 @@ function update(dt) {
   let support = 0, supportBy = null, wall = null;
   for (const o of objs) {
     if (o.dead) continue;
-    if (o.base) { o.speed = o.base * (0.6 + 0.4 * Math.sin(runT * 0.7 + o.phase)); }
-    if (o.speed > 0) for (const f of objs) if (f !== o && f.lane === o.lane && f.s > o.s && f.s < o.s + o.len + 1.5) { o.speed = 0; o.s = Math.min(o.s, f.s - o.len - 1.2); }
-    if (o.speed > 0 && oneWayAt(o.s + o.len) > 0) { o.speed = 0; o.base = 0; o.leaving = true; }   // a slow car stops short of the one-way street, then goes once it's behind you
-    if (o.speed) { o.s += o.speed * dt; spinWheels(o.mesh, o.speed * dt); }
-    if (o.kind === "slow") { setBrake(o.mesh, o.speed < (o.lastSpeed || 0) - 0.002 || o.speed < 0.3); o.lastSpeed = o.speed; }
+    if (o.kind === "slow" && o.base) { driveSlow(o, dt); }
+    if (o.speed > 0) for (const f of objs) if (f !== o && !f.dead && f.lane === o.lane && f.s > o.s && f.s < o.s + o.len + 1.5) { o.speed = 0; o.s = Math.min(o.s, f.s - o.len - 1.2); }
+    if (o.speed > 0 && oneWayAt(o.s + o.len) > 0 && !o.turning) { o.speed = 0; o.base = 0; o.leaving = true; }   // a slow car stops short of the one-way street, then goes once it's behind you
+    if (o.speed) { o.s += o.speed * dt * (o.turning ? 1 - o.turnT / TURN_TIME : 1); spinWheels(o.mesh, o.speed * dt); }
     if (o.kind === "door") { updateDoor(o, dt); }
     if (o.kind === "person") { updatePerson(o, dt); }
     const ox = objX(o);
     if (o.kind !== "door" && o.kind !== "person") { o.mesh.position.x = ox; o.mesh.position.z = -(o.s + o.len / 2); }
+    if (o.turning) { const k = Math.min(1, o.turnT / TURN_TIME); o.mesh.rotation.y = -k * Math.PI / 2; o.mesh.position.x = laneX(1, o.s) + k * k * TURN_WIDE; }
     if (o.mesh.userData.haz) { const on = Math.floor(runT * 3) % 2 === 0; o.mesh.userData.haz.forEach((l) => (l.visible = on)); }
     if (o.kind === "person" && !o.passed && P.s - 1.2 > o.s + o.len) {   // squeezed past someone: a small bonus
       o.passed = true;
@@ -1500,12 +1576,12 @@ function update(dt) {
     if (c.car) c.speed = c.car.speed; c.s += c.speed * dt;
     const cx = laneX(c.lane, c.s);
     c.x = cx; c.turn += dt * 5;
-    if (Math.abs(c.s - (P.s - 0.6)) < 0.9 && Math.abs(cx - P.x) < 0.7 && Math.abs(c.y - (P.y + 0.9)) < 1.0) { c.got = true; P.coins++; sfx("coin"); }
+    if (Math.abs(c.s - (P.s - 0.6)) < 0.9 && Math.abs(cx - P.x) < 0.7 && Math.abs(c.y - (P.y + 0.9)) < 1.0) { c.got = true; P.coins += P.sense; sfx("coin"); }
   }
   // cars from behind: they overtake beside the centre line; a warning shows ~2 s before they reach you
   if (runT > nextPasser && !passers.some((c) => c.hold > 0)) {
-    nextPasser = runT + (2.6 - 1.7 * ramp(100)) * (0.6 + Math.random() * 0.8);
-    const n = Math.random() < 0.35 ? 2 + (Math.random() < 0.4) : 1, v = P.v + 7 + Math.random() * 3;   // sometimes a queue of 2-3
+    nextPasser = runT + (2.6 - 1.7 * ramp(100)) * (0.6 + Math.random() * 0.8) * PASSER_EVERY[roomAhead(P.s)];
+    const n = Math.random() < 0.35 ? 2 + (Math.random() < 0.4) : 1, v = Math.max(SPEED_LIMIT, P.v + PASS_EXTRA) + Math.random() * 2;   // sometimes a queue of 2-3
     for (let k = 0; k < n; k++) {
       const s = P.s - 34 - k * 9;
       if (passers.some((c) => Math.abs(c.s - s) < 8)) continue;
@@ -1519,26 +1595,28 @@ function update(dt) {
     const riding = c === P.onCar && !c.shrug;
     if (riding) { c.v += (P.v + 3 - c.v) * Math.min(1, dt * 2); }   // the driver notices and eases off a little
     if (c.shrug) { c.v += 9 * dt; }
-    else if (!riding && c.v0) { c.v += (Math.max(c.v0, P.v + 6) - c.v) * smooth(dt, 1.5); }   // held up behind another car: back up to speed once it's clear
+    else if (!riding && c.v0) { c.v += (Math.max(c.v0, P.v + PASS_EXTRA) - c.v) * smooth(dt, 1.5); }   // held up behind another car: back up to speed once it's clear
     if (!riding && !c.shrug) { holdBack(c, dt); }
     c.s += c.v * dt;
-    if (c.hold > 0) { c.s = Math.min(c.s, P.s - 1.2 - HOLD_GAP); warn = true; }
+    if (c.hold > 0) { c.s = Math.min(c.s, P.s - 1.2 - HOLD_GAP + (HOLD_GAP - TAIL_GAP) * (c.pressure || 0)); warn = true; }
     if (ahead && c.s > ahead.s - 7) { c.s = ahead.s - 7; c.v = Math.min(c.v, ahead.v); }   // no driving into the car in front
     if (riding) {   // the car carries you: you move exactly as it does, settling into the middle of the roof
       const gain = c.s - sBefore - P.v * dt + (c.s - 1.6 - P.s) * smooth(dt, 3);
       P.s += gain; P.dist += gain;
       surfTick(c, dt);
     }
-    const w = oneWayAt(c.s), x = (laneX(2, c.s) + SURF_X) * (1 - w) + laneX(1, c.s) * w; c.x = x;   // over the centre line a little; on a one-way street, down the middle
+    const w = oneWayAt(c.s), x = passerX(c);
+    if (c.x === undefined) { c.x = x; }
+    c.x += (x - c.x) * Math.min(1, dt * 6);
     c.lane = w > 0.5 ? 1 : 2;
-    c.mesh.position.set(x, 0, -(c.s - 2.25));
+    c.mesh.position.set(c.x, 0, -(c.s - 2.25));
     const behind = P.s - 1.2 - c.s, eta = behind / Math.max(1, c.v - P.v);
     if (behind > 0 && eta < 2.2) {
       warn = true;
-      if (P.lane === c.lane) { warnHot = true; }
+      if (P.lane === c.lane && (c.close || practiceName || oneWayAt(c.s) > 0.5) && !c.closeDone) { warnHot = true; }   // only a car that will really come through your line
       if (!c.honked && P.lane === c.lane) { c.honked = true; sfx("honk"); }
     }
-    if (c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - x) < 1.2 && P.y < 0.65 && c !== P.onCar && !c.shrug && P.hurtT <= 0) {
+    if (c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - c.x) < 1.2 && P.y < 0.65 && c !== P.onCar && !c.shrug && !c.close && P.hurtT <= 0) {
       const fromSide = c.s - (P.s - 1.2) > 1.5;   // it was already beside you when you swerved into it
       if (fromSide && (P.bumpT > 0 || P.t < 1)) {
         if (P.bumpT <= 0) { bounceBack(); }
@@ -1547,20 +1625,21 @@ function update(dt) {
       return crash({ kind: "passer", lane: c.lane, s: c.s - 4.5, len: 4.5 });
     }
   }
-  passers = passers.filter((c) => { if (c.s > P.s + 160) { dropMesh(c.mesh); return false; } return true; });
+  passers = passers.filter((c) => { if (c.s > P.s + 160 || c.s < P.s - BEHIND_KEEP) { dropMesh(c.mesh); return false; } return true; });
   const surfing = !!P.onCar && !P.onCar.shrug;
   if ($("ride").hidden === surfing) { $("ride").hidden = !surfing; }
   if ($("warn").hidden === warn) { $("warn").hidden = !warn; }
-  setText("warn", passers.some((c) => c.hold > 0) ? "▲ car waiting behind you" : "▲ car behind");
+  let pressure = 0;
+  for (const c of passers) { if (c.hold > 0) { pressure = Math.max(pressure, c.pressure || 0); } }
+  setText("warnText", passers.some((c) => c.hold > 0) ? "▲ car waiting behind you" : "▲ car behind");
+  $("pressureBar").style.width = Math.round(pressure * 100) + "%";
+  trackPasses(dt); zoneDoors(dt); setText("sense", P.sense > 1 ? `street sense ×${P.sense}` : "");
   updateRoom(dt);
   $("warn").classList.toggle("hot", warnHot);
   // oncoming traffic in its own lane: scenery, you never ride there
   const oneWayNear = segs.some((q) => q.d.level.one_way && P.s + 170 > q.S - GAP && P.s < q.S + q.len + GAP);   // a car spawned now would drive the wrong way down it
   if (runT > nextOncoming && !oneWayNear) {
-    nextOncoming = runT + 0.8 + Math.random() * 1.6;
-    const bus = Math.random() < 0.08, mesh = makeVehicle(bus ? "bus" : pick(CAR_KINDS), pick(CAR_COLOURS)); mesh.rotation.y = Math.PI; mesh.userData.oncoming = true; scene.add(mesh);
-    if (bus) { nextOncoming += 1.5; }
-    scenery.push({ s: P.s + 170, v: (bus ? 7 : 9) + Math.random() * 4, mesh, len: bus ? 12 : 4.5 });
+    nextOncoming = runT + spawnOncoming();
   }
   if (runT > nextWalker) {   // people on both sidewalks, walking towards you or away
     const ws = P.s + 70 + Math.random() * 50, g = segAt(ws), busy = (g && g.d.level.colour_scan ? WALKER_GAP_BUSY : 1) * (low ? LOW_WALKERS : 1);
@@ -1568,7 +1647,11 @@ function update(dt) {
     if (g) { addWalker(ws, g, Math.random() < 0.45 ? 1 : -1); }
   }
   updateSidewalk(dt);
-  for (const o of scenery) { o.s -= o.v * dt; o.mesh.position.set(oncomingX(o.s), 0, -(o.s + o.len / 2)); spinWheels(o.mesh, -o.v * dt); }
+  for (const o of scenery) {
+    driveOncoming(o, dt);
+    o.s -= o.v * dt; o.mesh.position.set(oncomingX(o.s), 0, -(o.s + o.len / 2)); spinWheels(o.mesh, -o.v * dt);
+    if (o.stopAt === undefined) { setBrake(o.mesh, o.v < 0.3); }
+  }
   scenery = scenery.filter((o) => { if (o.s < P.s - 20) { dropMesh(o.mesh); return false; } return true; });
   // new rows ahead; clean up behind
   const gap = 20 - 11 * ramp(110);
@@ -1576,7 +1659,7 @@ function update(dt) {
     if (runT > 8 && Math.random() < 0.14 && oneWayAt(nextPat) === 0 && oneWayAt(nextPat + 50) === 0) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
     else { spawnRow(nextPat); nextPat += gap * (0.85 + Math.random() * 0.3); }
   }
-  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8)) { dropMesh(o.mesh); return false; } return true; });
+  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8) || o.turned) { dropMesh(o.mesh); return false; } return true; });
   coins = coins.filter((c) => !c.got && c.s >= P.s - BEHIND_KEEP);
   poseRider(dt, prevX);
   // HUD
@@ -1588,22 +1671,157 @@ function update(dt) {
   }
   music.tempo = 118 + Math.min(40, runT * 0.6);
 }
-function holdBack(c, dt) {   // a car closing in from behind: pass if the street leaves a legal pass for where you ride, else wait behind you
+function idmAccel(v, v0, gap, dv, a) {   // the intelligent driver model: free-road pull towards v0 at up to a, braking for a gap that is too short
+  const free = 1 - Math.pow(v / Math.max(0.1, v0), 4);
+  if (gap === null) { return a * free; }
+  const want = IDM_S0 + Math.max(0, v * IDM_T + v * dv / (2 * Math.sqrt(a * IDM_B)));
+  return Math.max(-9, a * (free - Math.pow(want / Math.max(0.1, gap), 2)));
+}
+function signalRed(k) { return (runT + k * SIGNAL_OFFSET) % SIGNAL_CYCLE < SIGNAL_RED; }
+function stopLineAhead(front) {   // the next block end ahead of a car going your way: { at, k }; null if none near
+  for (const q of segs) {
+    const end = q.S + q.len;
+    if (end >= front - 0.5 && end - front < SIGNAL_LOOK) { return { at: end, k: q.k }; }
+  }
+  return null;
+}
+function stopLineOncoming(front) {   // the next block start ahead of an oncoming car (it drives towards lower s)
+  for (const q of segs) {
+    if (q.S <= front + 0.5 && front - q.S < SIGNAL_LOOK && q.k > 0) { return { at: q.S, k: q.k - 1 }; }
+  }
+  return null;
+}
+function driveSlow(o, dt) {   // a middle-lane car: follows what's ahead, stops at a red signal, may indicate and turn right
+  const front = o.s + o.len;
+  let gap = null, dv = 0;
+  for (const f of objs) {
+    if (f !== o && !f.dead && f.lane === o.lane && f.s > o.s && TRAFFIC.has(f.kind)) {   // other traffic; cones and barriers it only stops at when it gets there
+      const g = f.s - front;
+      if (g < IDM_LOOK && (gap === null || g < gap)) { gap = g; dv = o.speed - (f.speed || 0); }
+    }
+  }
+  const line = stopLineAhead(front);
+  if (line && signalRed(line.k) && !o.turning) {
+    const g = line.at - front - 0.5, canStop = o.speed * o.speed / (2 * IDM_B) < g + 1;
+    if (canStop && (gap === null || g < gap)) { gap = Math.max(0.01, g); dv = o.speed; }
+  }
+  o.speed = Math.max(0, o.speed + idmAccel(o.speed, o.base, gap, dv, IDM_A) * dt);
+  setBrake(o.mesh, o.speed < 0.3 || o.speed < (o.lastSpeed || 0) - 0.004); o.lastSpeed = o.speed;
+  if (o.turnAt !== undefined) { indicate(o, front, dt); }
+}
+function indicate(o, front, dt) {   // indicator on for the last 40 m, then a wide right turn into the cross street
+  const ind = o.mesh.userData.ind;
+  if (!o.turning) {
+    ind.visible = o.turnAt - front < INDICATE_AT && Math.floor(runT * 3) % 2 === 0;
+    if (front > o.turnAt + 4) { o.turning = true; o.turnT = 0; o.lane = 99; }
+    return;
+  }
+  ind.visible = Math.floor(runT * 3) % 2 === 0;
+  o.turnT += dt;
+  if (o.turnT > TURN_TIME) { o.turned = true; }
+}
+function driveOncoming(o, dt) {   // an oncoming car: follows the one ahead of it, stops at its signal, a bus at its stop
+  let gap = null, dv = 0;
+  for (const f of scenery) {
+    if (f !== o && f.s < o.s && o.s - (f.s + f.len) < IDM_LOOK) {
+      const g = o.s - (f.s + f.len);
+      if (gap === null || g < gap) { gap = g; dv = o.v - f.v; }
+    }
+  }
+  const line = stopLineOncoming(o.s);
+  if (line && signalRed(line.k)) {
+    const g = o.s - line.at - 0.5, canStop = o.v * o.v / (2 * IDM_B) < g + 1;
+    if (canStop && (gap === null || g < gap)) { gap = Math.max(0.01, g); dv = o.v; }
+  }
+  if (o.stopAt !== undefined && o.dwell < BUS_DWELL) {
+    const g = o.s - o.stopAt + IDM_S0;   // so it comes to rest at the stop itself
+    if (g < IDM_S0 + 1 && o.v < 0.3) { o.dwell += dt; setBrake(o.mesh, true); }
+    if (gap === null || g < gap) { gap = Math.max(0.01, g); dv = o.v; }
+  }
+  o.v = Math.max(0, o.v + idmAccel(o.v, o.v0, gap, dv, IDM_A) * dt);
+}
+function spawnOncoming() {   // a platoon of 2-5 cars a couple of seconds apart, then a gap
+  const n = ONCOMING_PLATOON[0] + Math.floor(Math.random() * (ONCOMING_PLATOON[1] - ONCOMING_PLATOON[0] + 1));
+  const v0 = ONCOMING_V[0] + Math.random() * (ONCOMING_V[1] - ONCOMING_V[0]);
+  let s = P.s + 170, t = 0;
+  for (let k = 0; k < n; k++) {
+    const bus = Math.random() < 0.08, mesh = makeVehicle(bus ? "bus" : pick(CAR_KINDS), pick(CAR_COLOURS)), len = bus ? 12 : 4.5;
+    mesh.rotation.y = Math.PI; mesh.userData.oncoming = true; scene.add(mesh);
+    const o = { s, v: v0, v0, mesh, len };
+    if (bus) { o.stopAt = P.s + BUS_STOP_AHEAD[0] + Math.random() * (BUS_STOP_AHEAD[1] - BUS_STOP_AHEAD[0]); o.dwell = 0; }
+    scenery.push(o);
+    const h = ONCOMING_HEADWAY[0] + Math.random() * (ONCOMING_HEADWAY[1] - ONCOMING_HEADWAY[0]);
+    s += len + v0 * h; t += h;
+  }
+  return t + ONCOMING_GAP[0] + Math.random() * (ONCOMING_GAP[1] - ONCOMING_GAP[0]);
+}
+function holdBack(c, dt) {   // a car closing in from behind reads the street: passes, tailgates, waits or squeezes past
   const gap = P.s - 1.2 - c.s;
-  if (c.passing || gap < 0 || gap > HOLD_GAP + 4 || practiceName) { return; }
-  const here = passAt(P.s), cls = here ? here.cls : 0;
-  const legal = cls === 0 || P.lane === -1 || (cls === 1 && P.lane === 0);   // on a wide street it goes round even if you sit on the centre line (the old warning still applies)
-  if (legal) {
-    if (c.hold > 2 && cls === 0 && !c.squeezed) { P.coins += HELD_BONUS; popText(`HELD YOUR LANE  +${HELD_BONUS}`); }
-    c.passing = true; c.hold = 0;
+  if (gap > HOLD_GAP + 4) { c.hold = 0; c.pressure = 0; }   // dropped back: it catches up again first
+  if (c.passing || gap < 0 || gap > HOLD_GAP + 4 || practiceName || oneWayAt(c.s) > 0.5) { return; }
+  const cls = roomAhead(P.s);
+  if (c.redHold > HELD_MIN && cls !== 2) { heldLane(c); }
+  if (cls === 0) { c.passing = true; c.wide = P.lane === 2; c.hold = 0; return; }
+  if (P.lane === -1 || (cls === 1 && P.lane === 0)) {   // a legal pass, with you in the door zone
+    c.passing = true; c.zonePass = c.hold > 0; c.hold = 0;
+    if (cls === 1) { P.hotBlock = blockAt(P.s) ? blockAt(P.s).k : -1; }
     return;
   }
   if (gap > HOLD_GAP + 0.5) { return; }
   c.hold = (c.hold || 0) + dt; c.v = Math.min(c.v, P.v);
-  if (!c.honked && c.hold > HOLD_HONK && cls === 1) { c.honked = true; sfx("honk"); }   // impatient: wants you in the door zone
-  if (cls === 2 && c.hold > 1.5 && c.squeezeRoll === undefined) {
-    c.squeezeRoll = Math.random() < SQUEEZE_CHANCE;
-    if (c.squeezeRoll && P.lane !== 2) { c.passing = true; c.squeezed = true; c.hold = 0; sfx("honk"); popText("CLOSE PASS", 1400); }
+  if (cls === 2 && P.lane === 2) { c.redHold = (c.redHold || 0) + dt; c.pressure = Math.min(1, c.redHold / 6); return; }   // it waits
+  const limit = cls === 2 ? PRESSURE_RED : PRESSURE_AMBER;
+  c.pressure = Math.min(1, c.hold / limit);
+  if (!c.honked && c.pressure > 0.5) { c.honked = true; sfx("honk"); }
+  if (c.pressure >= 1) { c.passing = true; c.close = true; c.hold = 0; c.pressure = 0; }   // goes anyway
+}
+function roomAhead(s) {   // a driver judges the whole stretch the overtake needs: the tightest class in the next PASS_LOOK metres
+  let worst = 0;
+  for (let d = 0; d <= PASS_LOOK; d += 2) {
+    const h = passAt(s + d);
+    if (h && h.cls > worst) { worst = h.cls; }
+  }
+  return worst;
+}
+function heldLane(c) {   // it waited behind you on red and the street has widened: the lane was yours
+  const pts = (HELD_BASE + Math.round(c.redHold)) * P.sense;
+  P.coins += pts; popText(`HELD YOUR LANE  +${pts}`, 1400); senseUp();
+  c.redHold = 0;
+}
+function senseUp() { P.sense = Math.min(SENSE_MAX, P.sense + 1); }
+function closePass(c) {   // overtaken with no room: it sweeps past beside you; on the centre line it clips you
+  c.closeDone = true; shake = Math.max(shake, 0.25); sfx("honk"); P.sense = 1;
+  if (P.lane === 2 && !P.air && P.onCar === null && P.hurtT <= 0 && !P.dead) { crash({ kind: "squeeze", lane: 2, s: c.s - 4.5, len: 4.5 }); return; }
+  popText("CLOSE PASS", 1400);
+}
+function passerX(c) {   // over the centre line a little; close passes hug you, wide ones swing into the other lane; one-way streets: down the middle
+  const w = oneWayAt(c.s), lane = (laneX(2, c.s) + SURF_X) * (1 - w) + laneX(1, c.s) * w;
+  if (c.close && !c.closeDone && P.lane !== 2 && Math.abs(c.s - P.s) < 12) { return Math.min(lane, P.x - CLOSE_PASS_X); }
+  if (c.close && !c.closeDone) { return lane; }
+  if (c.wide && !P.air && P.onCar === null) { return lane - WIDE_PASS_X; }   // jump and it comes straight on: you can still surf it
+  return lane;
+}
+function zoneDoors(dt) {   // ride the door zone and doors open ahead of you: more on narrow streets, after a car pushed you in, the longer you stay
+  if (P.lane !== 0 || P.air || practiceName) { P.zoneT = 0; return; }
+  P.zoneT += dt; P.doorCheck = (P.doorCheck || 0) + dt;
+  if (P.doorCheck < DOOR_ZONE_CHECK) { return; }
+  P.doorCheck = 0;
+  const here = passAt(P.s), b = blockAt(P.s);
+  if (!here) { return; }
+  const hot = b && b.k === P.hotBlock ? DOOR_HOT : 1, chance = DOOR_ZONE_RATE[here.cls] * Math.min(3, 1 + P.zoneT / 2) * hot;
+  if (Math.random() > chance) { return; }
+  if (objs.some((o) => o.kind === "door" && o.s > P.s && o.s < P.s + DOOR_AHEAD[1] + 10)) { return; }
+  const h = segs.flatMap((q) => q.hinges).find((x) => !x.used && x.s > P.s + DOOR_AHEAD[0] + P.v * 0.5 && x.s < P.s + DOOR_AHEAD[1] && Math.abs(x.x - 0.85 - laneX(0, x.s)) < 1.2);
+  if (h) { place("door", 0, h.s, h); }
+}
+function trackPasses(dt) {   // after a safe pass with you in the door zone: back out quickly for a bonus
+  for (const c of passers) {
+    if (c.zonePass && c.s > P.s + 3) { c.zonePass = false; P.inOutT = IN_AND_OUT_TIME; }
+    if (c.close && !c.closeDone && c.s > P.s - 1.2 && c.s - 4.5 < P.s + 0.5) { closePass(c); }
+  }
+  if (P.inOutT > 0) {
+    if (P.lane >= 1) { P.inOutT = 0; const pts = IN_AND_OUT_BONUS * P.sense; P.coins += pts; popText(`IN AND OUT  +${pts}`, 1200); senseUp(); }
+    else { P.inOutT = Math.max(0, P.inOutT - dt); }
   }
 }
 function updateRoom(dt) {   // the meter: scanned free width where you are against the 4.55 m a legal pass needs; and how much of the ride had room
@@ -1628,7 +1846,7 @@ function showBlock(q) {   // a small label as you ride into each scanned block
   const parts = q.d.level.name.split(" · ");
   $("whereStreet").textContent = parts[0]; $("whereBetween").textContent = parts[1] || "";
   $("whereN").textContent = `block ${q.k + 1}`;
-  $("whereRoom").textContent = `legal pass outside the door zone: ${Math.round(q.d.level.pct[0])}%`;
+  $("whereRoom").textContent = `this side: legal pass outside the door zone ${sideShare(q.d.level)}%`;
   $("where").classList.add("show");
   clearTimeout(whereTimer); whereTimer = setTimeout(() => $("where").classList.remove("show"), 2800);
 }
@@ -1789,6 +2007,8 @@ function updateCamera(dt) {
   const s = P ? P.s : 0, x = P ? P.x : 0, y = P ? P.y : 0;
   showBody(camMode !== "pov" || !P || mode !== "ride");
   if (camMode === "pov" && P && mode === "ride") { povCamera(dt, s, x, y); return; }
+  fp.visible = false;
+  if (camera.near !== FAR_NEAR) { camera.near = FAR_NEAR; camera.updateProjectionMatrix(); }
   if (camMode === "behind") {   // straight behind the bike, looking down the road; a little higher when something tall is just ahead
     cam.x += (x - cam.x) * smooth(dt, 22);
     cam.y += (3.5 + y * 0.6 + (tallAhead() ? 0.9 : 0) - cam.y) * smooth(dt, 4);
@@ -1809,17 +2029,49 @@ function updateCamera(dt) {
   groundPlane.position.z = -s;
 }
 
-function povCamera(dt, s, x, y) {   // the rider's eyes: a little bob with the pedals, leaning into lane changes; bars and hands at the bottom
-  const bob = P.air ? 0 : Math.sin(s * 1.9) * 0.025;
+function povCamera(dt, s, x, y) {   // the rider's eyes: bob with the pedals, lean and look into lane changes, look up in a jump, dip on landing
+  const crank = P.s / (BIKE.r * 0.85) * 0.45, sq = P.sqA * Math.exp(-P.sqT * 8);
+  const bob = P.air ? 0 : Math.sin(crank * 2) * POV_BOB, sway = P.air ? 0 : Math.sin(crank) * POV_SWAY;
+  const eyeY = y + P.yOff + POV_HEIGHT + bob - Math.max(0, sq) * POV_DIP;
   cam.x = x; cam.lx = x;
-  camera.position.set(x, y + P.yOff + POV_HEIGHT + bob, -(s - POV_BACK));
+  camera.position.set(x + sway, eyeY, -(s - POV_BACK));
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2); }
-  camera.lookAt(x, y + POV_HEIGHT - 2.2, -(s + 12));
-  camera.rotateZ(P.lean * 1.2);
+  const toward = P.t < 1 ? (laneX(P.lane, s + 12) - x) * POV_LOOK_LANE : 0, up = P.air ? Math.max(-1, Math.min(1.5, P.vy * POV_LOOK_UP)) : 0;
+  P.lookX += (toward - P.lookX) * smooth(dt, 8);
+  camera.lookAt(x + P.lookX, y + POV_HEIGHT - 2.2 + up, -(s + 12));
+  camera.rotateZ(P.lean * POV_ROLL);
   if (hurt("head")) { camera.rotateZ(Math.sin(runT * 1.7) * 0.025); }
-  const fov = (camera.aspect < 1 ? 86 : 74) + (P.v - 9) * 0.5;
-  camera.fov += (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix();
+  const fov = POV_FOV[camera.aspect < 1 ? 0 : 1] + (P.v - 9) * POV_FOV_KICK;
+  camera.fov += (fov - camera.fov) * Math.min(1, dt * 2); camera.near = POV_NEAR; camera.updateProjectionMatrix();
   groundPlane.position.z = -s;
+  rider.visible = false;
+  poseFirstPerson(x, y, s);
+}
+function poseFirstPerson(x, y, s) {   // the first-person bike follows the body (not the bobbing head); the slung arm comes off the bar
+  const u = fp.userData;
+  fp.visible = true;
+  fp.position.set(x, y + P.yOff + POV_HEIGHT, -(s - POV_BACK)); fp.rotation.set(P.pitch, 0, P.lean);
+  u.wheel.rotation.x = -P.s / (BIKE.r * 0.85);
+  u.hands[1].visible = !hurt("arm");
+  let near = null, pressure = 0;
+  for (const c of passers) {
+    const back = P.s - c.s;
+    if (back > 0 && back < MIRROR_RANGE && (!near || back < P.s - near.s)) { near = c; }
+    pressure = Math.max(pressure, c.pressure || 0);
+  }
+  let frame = MIRROR_FRAME[0];
+  if (near) { frame = MIRROR_FRAME[1]; }
+  if (pressure > 0.5) { frame = MIRROR_FRAME[2]; }
+  u.frame.material.color.setHex(frame);
+  u.mirrorOn = near !== null;
+}
+function renderMirror() {   // what's behind you, small, only when a car is there
+  const u = fp.userData;
+  if (!fp.visible || !u.mirrorOn) { return; }
+  u.frame.getWorldPosition(u.mirrorCam.position);
+  u.mirrorCam.position.y += 0.1;
+  u.mirrorCam.lookAt(u.mirrorCam.position.x - 0.4, u.mirrorCam.position.y - 0.6, u.mirrorCam.position.z + 20);
+  renderer.setRenderTarget(u.mirrorRT); renderer.render(scene, u.mirrorCam); renderer.setRenderTarget(null);
 }
 function tallAhead() {   // a van or truck in your lane, close ahead
   for (const o of objs) {
@@ -1836,6 +2088,40 @@ function showBody(on) {   // in POV the rider's own head and body would fill the
 }
 const CAMS = [["behind", "Behind", "straight behind the bike"], ["chase", "Chase", "a little to the side, swinging with you"], ["pov", "POV", "through the rider's eyes"]];
 const POV_HEIGHT = 1.42, POV_BACK = 1.05;   // eye height; set back over the saddle so the bars and hands show at the bottom
+const POV_FOV = [90, 80], POV_FOV_KICK = 0.8, POV_NEAR = 0.05, FAR_NEAR = 0.3;   // portrait / landscape field of view, more with speed; near plane in POV (the bars are close)
+const POV_LOOK_LANE = 1.4, POV_LOOK_UP = 0.09, POV_DIP = 0.25, POV_BOB = 0.022, POV_SWAY = 0.012, POV_ROLL = 0.8;
+const MIRROR_RES = [192, 120], MIRROR_RANGE = 45, MIRROR_FRAME = [0x15171a, 0xe0a030, 0xd8342c];   // the bar-end mirror: render size, and how far back a car has to be to show in it
+// the first-person bike, in the rider's frame with the eyes at the origin: bars, stem, grips, forearms and gloves, fork and front wheel, a mirror
+function makeFirstPerson() {
+  const g = new THREE.Group(), steel = mat(0x30343a), grip = mat(0x15171a), sleeve = mat(0x3fa9f5), glove = mat(0x22262c), tyre = mat(0x101113);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.6, 10), steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, -0.43, -0.56); g.add(bar);
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.14), steel); stem.position.set(0, -0.45, -0.62); stem.rotation.x = 0.35; g.add(stem);
+  const steerer = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.22, 10), steel); steerer.position.set(0, -0.55, -0.68); steerer.rotation.x = -0.3; g.add(steerer);
+  const hands = [];
+  for (const side of [-1, 1]) {
+    const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 10), grip); gp.rotation.z = Math.PI / 2; gp.position.set(side * 0.25, -0.43, -0.56); g.add(gp);
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.01, 0.02), steel); lever.position.set(side * 0.2, -0.43, -0.6); lever.rotation.y = side * 0.25; g.add(lever);
+    const arm = new THREE.Group(); g.add(arm);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.09), glove); hand.position.set(side * 0.25, -0.41, -0.56); arm.add(hand);
+    const from = new THREE.Vector3(side * 0.3, -0.72, -0.12), to = new THREE.Vector3(side * 0.25, -0.43, -0.53);
+    const fore = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, from.distanceTo(to)), sleeve); fore.position.copy(from).add(to).multiplyScalar(0.5); fore.lookAt(to.clone().add(g.position)); arm.add(fore);
+    hands.push(arm);
+  }
+  const fork = new THREE.Group(); fork.position.set(0, -0.6, -1.02); g.add(fork);
+  for (const side of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.55, 0.022), steel); leg.position.set(side * 0.05, -0.27, -0.08); leg.rotation.x = 0.28; fork.add(leg); }
+  const wheel = new THREE.Group(); wheel.position.set(0, -1.08, -1.22); g.add(wheel);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.038, 6, 26), tyre); rim.rotation.y = Math.PI / 2; wheel.add(rim);
+  const spokes = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.56, 0.02), mat(0xb8bec7)); wheel.add(spokes);
+  const spokes2 = spokes.clone(); spokes2.rotation.x = Math.PI / 2; wheel.add(spokes2);
+  const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.12), steel); stalk.position.set(-0.37, -0.38, -0.56); stalk.rotation.x = 0.9; g.add(stalk);
+  const mirrorRT = new THREE.WebGLRenderTarget(MIRROR_RES[0], MIRROR_RES[1]);
+  const frame = new THREE.Mesh(new THREE.CircleGeometry(0.062, 20), new THREE.MeshBasicMaterial({ color: 0x15171a })); frame.position.set(-0.38, -0.32, -0.6); frame.rotation.y = 0.2; g.add(frame);
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.055, 20), new THREE.MeshBasicMaterial({ map: mirrorRT.texture })); glass.position.set(0, 0, 0.002); glass.scale.x = -1; frame.add(glass);
+  g.visible = false; scene.add(g);
+  g.userData = { hands, wheel, frame, glass, mirrorRT, mirrorCam: new THREE.PerspectiveCamera(42, MIRROR_RES[0] / MIRROR_RES[1], 0.5, 120) };
+  return g;
+}
+const fp = makeFirstPerson();
 let camMode = CAMS.some((c) => c[0] === store.get("dash-cam", "")) ? store.get("dash-cam", "") : "behind";
 function setCam(v) {
   camMode = v; store.set("dash-cam", v); paintSettings();
@@ -1846,7 +2132,7 @@ function setCam(v) {
 }
 function nextCam() { const i = CAMS.findIndex((c) => c[0] === camMode); setCam(CAMS[(i + 1) % CAMS.length][0]); }
 // ---------------------------------------------------------------- crash: cartoon tumble, then the score
-const WORDS = { passer: ["HONK HONK!", "WHAM!", "RUDE!"], door: ["DOORED!", "THWACK!"], car: ["BONK!", "CRUNCH!"], slow: ["BONK!", "SPLAT!"], van: ["CLANG!", "BONK!"], truck: ["KLONK!", "WALL OF TRUCK!", "BOOM!"], oncoming: ["KA-BLAM!", "HONK HONK!"],
+const WORDS = { squeeze: ["CLIPPED!", "TOO CLOSE!"], passer: ["HONK HONK!", "WHAM!", "RUDE!"], door: ["DOORED!", "THWACK!"], car: ["BONK!", "CRUNCH!"], slow: ["BONK!", "SPLAT!"], van: ["CLANG!", "BONK!"], truck: ["KLONK!", "WALL OF TRUCK!", "BOOM!"], oncoming: ["KA-BLAM!", "HONK HONK!"],
   person: ["SORRY!", "OOF!", "WATCH IT!"], tree: ["THWACK!", "TIMBER!"], pole: ["BONG!", "DING!"], hydrant: ["CLONK!", "FWOOSH!"], bin: ["CLONK!", "BINNED!"],
   cones: ["OOF!", "WHOOPS!"], boxes: ["OOF!", "FLOP!"], bin: ["DONK!", "CLONK!"], barrier: ["CLANG!", "OUCH!"] };
 function sprite(text, colour) {
@@ -2485,6 +2771,8 @@ function frame(now) {
   if (dotsTickT > DOTS_TICK) { dotsTickT = 0; tendDots(); }
   updateDotScale(); updateAuto(dt);
   drawCoins();
+  if (P) { updateGuide(); }
+  renderMirror();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

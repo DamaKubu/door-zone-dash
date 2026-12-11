@@ -15,12 +15,32 @@ California's 3-foot law a driver passing a cyclist needs 4.55 m of free width: c
 zone fits on 46.2% of the street length, a legal pass only with the rider in the door zone on 41.6%, and none at all
 on 12.2%.
 
-The game uses the scanned free width every half metre. The meter at the bottom left shows the width where you are
-against the 4.55 m mark: green (room to pass), amber (a pass only if you ride in the door zone), red (no room to pass).
-Cars from behind keep to it: on green they go round you, on amber they wait behind you until you move into the door
-zone (and honk if you don't), on red they wait, and some squeeze past anyway (CLOSE PASS). A car that waited behind
-you on red and then passed legally earns HELD YOUR LANE. The block label gives the block's legal-pass share, and the
-end card says how much of your ride had room for a legal pass. Practice runs skip this.
+The game uses the scanned free width every half metre of the side you ride, so its per-block figures differ from the
+paper's whole-street ones. The meter at the bottom left shows the width where you are against the 4.55 m mark: green
+(room to pass), amber (a pass only if you ride in the door zone), red (no room to pass). The road ahead shows the same
+thing: the 1 m door zone is hatched beside the parked cars, and the lanes a few metres ahead are tinted by class, so you
+see a squeeze coming.
+
+Cars from behind read the next 25 m of street (the room the overtake needs), and they come more often where it is
+narrow:
+
+- **Green:** they pass with 3 ft whatever you do (round you if you sit on the centre line; jump and you can still
+  surf them). Doors are calm.
+- **Amber:** hold the lane and the car tailgates (the bar under "▲ car waiting behind you" fills, it honks), then
+  overtakes anyway: a CLOSE PASS beside the middle lane, and on the centre line it clips you. Drop into the door zone
+  and it passes safely, but doors there open more the longer you stay, and more on that block after a car pushed you
+  in. Back out quickly after it has gone: IN AND OUT.
+- **Red:** any overtake is a close pass. Hold the centre line and the car waits behind you; when the street widens,
+  HELD YOUR LANE pays for every second it waited.
+
+Reading the street right raises the street-sense multiplier (×2 to ×4 on coins and these bonuses); a close pass resets
+it. The block label gives the share of the block, on your side, with a legal pass outside the door zone, and the end
+card says how much of your ride had room for a legal pass. Practice runs skip all of this.
+
+Traffic keeps a safe gap with a car-following model (it accelerates smoothly and brakes for the car ahead). Each
+crossing has a signal: middle-lane cars and oncoming cars stop at the block end and pull away together; oncoming cars
+come in platoons with gaps; a few middle-lane cars indicate and turn right at the next crossing; oncoming buses stop at
+a stop.
 
 ## Play
 
@@ -36,12 +56,16 @@ end card says how much of your ride had room for a legal pass. Practice runs ski
 | Settings (pauses) | Esc | ⚙ settings |
 | Quality: Auto (low on phones, steps down if a ride stays under 50 fps), High, Low | | ⚙ settings |
 
+POV has its own bars, gloves and front wheel, a wide view that opens up with speed, head bob with the pedals, a
+look into the lane you move to, a look up in jumps and a dip on landing. A small mirror on the bar shows the car
+behind (amber ring: one is coming, red: it is pressing you). With a slung arm one hand is off the bar.
+
 The three lanes are all on your side of the road:
 
 - **Door zone:** beside the parked cars, where doors fly open. Jump them.
 - **Middle:** traffic that brakes, creeps and pulls away; double-parked cars (angled, hazards on) and delivery
   vans with their back doors open.
-- **Centre line:** cars from behind overtake here, where the street leaves room (see above). Watch for "▲ car behind". Now and then a car overtaking the other way
+- **Centre line:** cars from behind overtake here, and how depends on the street (see above). Watch for "▲ car behind". Now and then a car overtaking the other way
   comes straight at you: dodge it, or jump just before it meets you and its roof bounces you up and on (HEAD-ON HOP,
   more coins for each one you chain). Too late and it's a head-on crash.
 - **Sidewalk** (→ from the door zone): a kerb hop out of trouble. Beside a parked car you go up at the next gap by
