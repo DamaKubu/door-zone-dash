@@ -170,8 +170,8 @@ const LOOKS = [   // [key, name, what you see]; V and the settings cycle through
 ];
 const LAYERS_SHOWN = ["combined", "refl", "nir", "through", "height", "kind"];   // the coloured layers, in the shader's numbering; Auto goes round these
 const BLEND_TIME = 1.0, MENU_CYCLE = 6;   // seconds of crossfade between layers; on the start card, Auto moves on every this many seconds
-const DOT_SIZE = 0.085, DOT_SIZE_RGB = 0.14, DOT_MIN_PX = 1.5, DOT_MAX_PX = 11;   // world size of a dot in metres (the colour scan is sparser); on screen never smaller or larger than this
-const DOT_LIGHT = new THREE.Vector3(-0.35, 0.8, 0.5).normalize();
+const DOT_SIZE = 0.1, DOT_SIZE_RGB = 0.14, DOT_MIN_PX = 2, DOT_MAX_PX = 11;   // world size of a dot in metres (the colour scan is sparser); on screen never smaller or larger than this
+const DOT_LIGHT = new THREE.Vector3(-0.45, 0.82, -0.35).normalize();   // mostly from above, as in the preview stills
 const DOT_SHARED = { uLayer: { value: 0 }, uLayerB: { value: 0 }, uBlend: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: DOT_MIN_PX }, uMaxPx: { value: DOT_MAX_PX }, uLight: { value: DOT_LIGHT } };
 const DOT_VERTEX = `
 uniform float uLayer, uLayerB, uBlend, uSize, uScale, uMinPx, uMaxPx, uRGB;
@@ -220,19 +220,18 @@ vec3 kindTint(float kind) {
   return vec3(0.55, 0.68, 0.86);
 }
 float refl, nir, through, kind, moving, behind, h, lit, diffuse, retro;
+vec3 normalDir;
 vec3 layerColour(float layer) {
   vec3 col;
-  if (layer < 0.5) {
+  if (layer < 0.5) {   // the same colouring as the exporter's preview stills
     float base = 0.5 * pow(nir, 0.8) + 0.5 * diffuse;
+    float shade = clamp(0.35 + 0.65 * dot(normalDir, uLight), 0.15, 1.0);
     vec3 tint = kindTint(kind) * (1.0 - 0.25 * h) + vec3(0.0, 0.03, 0.08) * h;
-    vec3 sun = mix(vec3(0.78, 0.87, 1.06), vec3(1.14, 1.02, 0.86), smoothstep(0.2, 0.65, nir));   // sunlit warm, shade cool
-    col = tint * (0.3 + 1.25 * base) * (0.45 + 0.55 * lit) * sun;
-    if (uRGB > 0.5) {
-      vec3 rgb = aF.yzw / 255.0;
-      col = mix(pow(rgb, vec3(0.5)) * 1.6 * (0.6 + 0.4 * lit), col, 0.2);
-    }
-    col = mix(col, vec3(0.35, 0.75, 1.0) * (0.4 + base), 0.3 * through * step(1.5, kind) * step(kind, 2.5));
-    col = mix(col * 1.15, vec3(1.0, 0.95, 0.75), retro);
+    col = tint * (0.25 + 1.1 * base) * (0.6 + 0.4 * shade);
+    col = mix(col, vec3(1.0, 0.95, 0.75), retro);
+    col = mix(col, vec3(0.35, 0.75, 1.0) * (0.4 + base), 0.5 * through * step(1.5, kind) * step(kind, 2.5));
+    col = min(col * 1.15, vec3(1.0));
+    if (uRGB > 0.5) { col = 0.5 * aF.yzw / 255.0 + 0.5 * col; }   // Chinatown: half its real colour
   } else if (uLayer < 1.5) {
     col = refl > 100.0 ? mix(vec3(1.0, 0.85, 0.45), vec3(1.0), retro) : inferno(diffuse);
   } else if (uLayer < 2.5) {
@@ -258,7 +257,8 @@ void main() {
   moving = mod(floor(aF.x / 4.0), 2.0);
   behind = mod(floor(aF.x / 8.0), 2.0);
   h = clamp(position.y / 9.0, 0.0, 1.0);
-  lit = max(0.0, dot(unpackNormal(aL.w), uLight));
+  normalDir = unpackNormal(aL.w);
+  lit = max(0.0, dot(normalDir, uLight));
   diffuse = pow(clamp(refl / 100.0, 0.0, 1.0), 0.6);
   retro = clamp((refl - 100.0) / 80.0, 0.0, 1.0);
   vCol = layerColour(uLayer);
@@ -267,7 +267,7 @@ void main() {
   float hide = shown > 4.5 ? 0.0 : moving;   // moving things are hidden, except in What it is
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  float glow = shown < 1.5 ? 1.0 + 0.8 * retro : 1.0;   // retroreflectors glow a little bigger
+  float glow = shown > 0.5 && shown < 1.5 ? 1.0 + 0.8 * retro : 1.0;   // in Reflectivity, retroreflectors glow a little bigger
   gl_PointSize = clamp(uSize * uScale / max(0.1, -mvPosition.z), uMinPx, uMaxPx) * glow;
   if (hide > 0.5) {
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -281,7 +281,7 @@ void main() {
   vec2 c = gl_PointCoord - 0.5;
   float r2 = dot(c, c) * 4.0;
   if (r2 > 1.0) { discard; }
-  gl_FragColor = vec4(vCol * (1.0 - 0.3 * r2), 1.0);   // a little rounder: brighter in the middle
+  gl_FragColor = vec4(vCol, 1.0);
   #include <fog_fragment>
 }`;
 function makeDotMaterial(hasRGB) {
@@ -666,27 +666,116 @@ function blockAt(s) {   // the block you are riding into: it counts from a few m
 }
 
 // ---------------------------------------------------------------- models
-function makeRider() {
-  const g = new THREE.Group(), tyre = mat(0x111111), frame = mat(0xff6a2b), skin = mat(0xd9a77f), jacket = mat(0x3fa9f5), pants = mat(0x1d2533);
+// the bike, side view in y (up) and z (forward is -z), in metres before the rider's 0.85 scale
+const BIKE = { r: 0.34, front: -0.56, rear: 0.5, bb: [0.3, 0.06], seat: [0.98, 0.22], headTop: [0.95, -0.42], headBottom: [0.74, -0.47], bar: [1.06, -0.5], crank: 0.17 };
+const LEG_UPPER = 0.47, LEG_LOWER = 0.47, HIP = [1.04, 0.2], SHOULDER = [1.45, -0.1], HAND = [1.07, -0.5];
+const CAST_FOOT = [0.62, -0.44];   // a leg in a cast sticks out forward, off the pedal
+const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tu = new THREE.Vector3(0, 1, 0);
+function v3(x, yz) { return new THREE.Vector3(x, yz[0], yz[1]); }
+function tube(a, b, radius, material) {   // a round rod from a to b
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 7), material);
+  setTube(m, a, b);
+  return m;
+}
+function setTube(m, a, b) {
+  _ta.subVectors(b, a);
+  const len = Math.max(0.001, _ta.length());
+  m.position.copy(a).addScaledVector(_ta, 0.5);
+  m.scale.set(1, len, 1);
+  m.quaternion.setFromUnitVectors(_tu, _ta.multiplyScalar(1 / len));
+}
+function makeWheel(tyre, rim) {   // the outer group sits in the bike's plane; spin turns the inner one
+  const g = new THREE.Group(), spin = new THREE.Group();
+  const t = new THREE.Mesh(new THREE.TorusGeometry(BIKE.r, 0.035, 6, 22), tyre); t.rotation.y = Math.PI / 2; spin.add(t);
+  for (let k = 0; k < 3; k++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.012, BIKE.r * 2 - 0.04, 0.012), rim); spoke.rotation.x = (k * Math.PI) / 3; spin.add(spoke);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), rim); hub.rotation.z = Math.PI / 2; spin.add(hub);
+  g.add(spin);
+  return { g, spin };
+}
+function makeBike(withWheels) {   // diamond frame, fork, bars, saddle, cranks; withWheels false for the crash, where the wheels fly off on their own
+  const g = new THREE.Group(), frame = mat(0xff6a2b), dark = mat(0x22252b), steel = mat(0xb8bec7);
+  const bb = v3(0, BIKE.bb), seat = v3(0, BIKE.seat), ht = v3(0, BIKE.headTop), hb = v3(0, BIKE.headBottom);
+  const rearAxle = new THREE.Vector3(0, BIKE.r, BIKE.rear), frontAxle = new THREE.Vector3(0, BIKE.r, BIKE.front);
+  g.add(tube(bb, seat, 0.025, frame), tube(seat, ht, 0.025, frame), tube(bb, hb, 0.03, frame), tube(hb, ht, 0.032, frame));
+  for (const x of [-0.06, 0.06]) {
+    g.add(tube(bb, new THREE.Vector3(x, BIKE.r, BIKE.rear), 0.016, frame), tube(seat, new THREE.Vector3(x, BIKE.r, BIKE.rear), 0.016, frame));
+    g.add(tube(new THREE.Vector3(x * 0.6, hb.y, hb.z), new THREE.Vector3(x, BIKE.r, BIKE.front), 0.018, frame));   // fork
+  }
+  const barC = v3(0, BIKE.bar);
+  g.add(tube(ht, barC, 0.02, dark), tube(new THREE.Vector3(-0.27, barC.y, barC.z), new THREE.Vector3(0.27, barC.y, barC.z), 0.018, dark));
+  for (const x of [-0.25, 0.25]) { g.add(tube(new THREE.Vector3(x, barC.y, barC.z), new THREE.Vector3(x, barC.y, barC.z + 0.001), 0.03, dark)); }
+  const grips = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.045), dark); grips.position.copy(barC); g.add(grips);
+  g.add(tube(seat, new THREE.Vector3(0, seat.y + 0.07, seat.z + 0.02), 0.016, steel));
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.28), dark); saddle.position.set(0, seat.y + 0.09, seat.z - 0.02); g.add(saddle);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 14), steel); ring.rotation.z = Math.PI / 2; ring.position.copy(bb).setX(0.05); g.add(ring);
+  const arms = [tube(bb, bb, 0.014, steel), tube(bb, bb, 0.014, steel)], pedals = [];
+  for (let k = 0; k < 2; k++) { const pd = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.07), dark); g.add(arms[k], pd); pedals.push(pd); }
   const wheels = [];
-  for (const z of [-0.55, 0.5]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 6, 20), tyre); w.rotation.y = Math.PI / 2; w.position.set(0, 0.35, z); g.add(w); wheels.push(w); }
-  const bar = (len, x, y, z, rx) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, len), frame); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); };
-  bar(0.95, 0, 0.62, 0, 0.18); bar(0.6, 0, 0.5, 0.25, -0.9); bar(0.5, 0, 0.55, -0.45, 0.35);
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.04), frame); hb.position.set(0, 1.02, -0.6); g.add(hb);
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.6, 0.25), jacket); torso.position.set(0, 1.3, -0.1); torso.rotation.x = -0.55; g.add(torso);
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.18), mat(0xffd23f)); pack.position.set(0, 1.38, 0.08); pack.rotation.x = -0.55; g.add(pack);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skin); head.position.set(0, 1.68, -0.36); g.add(head);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf4f4f4)); helmet.position.set(0, 1.71, -0.36); g.add(helmet);
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.7, 0.14), pants), legR = legL.clone(); legL.position.set(0.12, 0.8, 0.1); legR.position.set(-0.12, 0.8, 0.1); g.add(legL, legR);
-  const white = mat(0xf4f4f4);
-  const arm = new THREE.Group(), sling = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.05), white), fore = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.11, 0.12), mat(0xd9a77f));
-  sling.position.set(0.3, 1.3, 0.05); sling.rotation.z = 0.7; fore.position.set(0.33, 1.12, 0.02); fore.rotation.y = Math.PI / 2; arm.add(sling, fore); g.add(arm);
-  const cast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.18), white); cast.position.y = -0.05; legR.add(cast);
-  const bandage = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.045, 6, 16), mat(0xff8fa3)); bandage.rotation.x = Math.PI / 2; bandage.position.set(0, 1.66, -0.36); g.add(bandage);
-  arm.visible = false; cast.visible = false; bandage.visible = false;
+  if (withWheels) {
+    for (const axle of [frontAxle, rearAxle]) { const w = makeWheel(dark, steel); w.g.position.copy(axle); g.add(w.g); wheels.push(w.spin); }
+  }
+  const crank = { arms, pedals, feet: [new THREE.Vector3(), new THREE.Vector3()] };
+  turnCranks(crank, 0);
+  return { g, wheels, crank };
+}
+function turnCranks(c, angle) {   // pedals stay level as the cranks go round; feet[0] is the right pedal, feet[1] the left
+  for (let k = 0; k < 2; k++) {
+    const a = angle + k * Math.PI, side = k === 0 ? 0.13 : -0.13;
+    const foot = c.feet[k].set(side, BIKE.bb[0] + Math.sin(a) * BIKE.crank, BIKE.bb[1] + Math.cos(a) * BIKE.crank);
+    setTube(c.arms[k], _tb.set(side * 0.6, BIKE.bb[0], BIKE.bb[1]), foot);
+    c.pedals[k].position.copy(foot);
+  }
+}
+function makeRider() {
+  const g = new THREE.Group(), skin = mat(0xd9a77f), jacket = mat(0x3fa9f5), pants = mat(0x1d2533), shoe = mat(0x2b2f36), white = mat(0xf4f4f4);
+  const bike = makeBike(true); g.add(bike.g);
+  const hipC = v3(0, HIP), shoulderC = v3(0, SHOULDER);
+  const torso = tube(hipC, shoulderC, 1, jacket); torso.geometry = new THREE.BoxGeometry(0.38, 1, 0.24); g.add(torso);
+  const lean = new THREE.Group(); lean.position.copy(hipC); lean.quaternion.copy(torso.quaternion); g.add(lean);
+  const len = hipC.distanceTo(shoulderC);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.18), mat(0xffd23f)); pack.position.set(0, len * 0.6, 0.2); lean.add(pack);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skin); head.position.set(0, 1.66, -0.22); g.add(head);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), white); helmet.position.set(0, 1.69, -0.22); g.add(helmet);
+  const armL = [tube(v3(-0.2, SHOULDER), v3(-0.25, HAND), 0.05, jacket)], armR = [tube(v3(0.2, SHOULDER), v3(0.25, HAND), 0.05, jacket)];
+  for (const [arm, x] of [[armL, -0.25], [armR, 0.25]]) {
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), skin); hand.position.copy(v3(x, HAND)); arm.push(hand);
+    for (const m of arm) { g.add(m); }
+  }
+  const legs = [];
+  for (const x of [0.11, -0.11]) {   // right, left
+    const thigh = tube(hipC, hipC, 0.065, pants), shin = tube(hipC, hipC, 0.055, pants), foot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.2), shoe);
+    g.add(thigh, shin, foot);
+    legs.push({ x, thigh, shin, foot, hip: new THREE.Vector3(x, HIP[0], HIP[1]), knee: new THREE.Vector3() });
+  }
+  const sling = new THREE.Group();
+  sling.add(tube(v3(0.2, SHOULDER), new THREE.Vector3(0.16, 1.2, -0.2), 0.05, jacket), tube(new THREE.Vector3(0.16, 1.2, -0.2), new THREE.Vector3(-0.08, 1.28, -0.24), 0.045, skin));
+  sling.add(tube(new THREE.Vector3(0.12, 1.5, -0.08), new THREE.Vector3(-0.02, 1.22, -0.28), 0.03, white), tube(new THREE.Vector3(-0.14, 1.5, -0.06), new THREE.Vector3(0.14, 1.18, -0.26), 0.03, white));
+  g.add(sling);
+  const cast = tube(hipC, hipC, 0.075, white); g.add(cast);
+  const bandage = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 6, 16), mat(0xff8fa3)); bandage.rotation.x = Math.PI / 2; bandage.position.set(0, 1.64, -0.22); g.add(bandage);
+  sling.visible = false; cast.visible = false; bandage.visible = false;
   g.scale.setScalar(0.85);
-  g.userData = { wheels, legL, legR, arm, leg: cast, head: bandage };
+  g.userData = { wheels: bike.wheels, crank: bike.crank, legs, armR, arm: sling, leg: cast, head: bandage };
+  poseLegs(g.userData, 0, false);
   return g;
+}
+function poseLegs(u, angle, castLeg) {   // cranks round, feet on the pedals, knees found from the leg lengths (forward and up)
+  turnCranks(u.crank, angle);
+  for (let k = 0; k < 2; k++) {
+    const L = u.legs[k], footAt = k === 0 && castLeg ? _tb.set(L.x, CAST_FOOT[0], CAST_FOOT[1]) : u.crank.feet[k];
+    const dy = footAt.y - L.hip.y, dz = footAt.z - L.hip.z, d = Math.min(LEG_UPPER + LEG_LOWER - 0.002, Math.hypot(dy, dz));
+    const half = d / 2, up = Math.sqrt(Math.max(0, LEG_UPPER * LEG_UPPER - half * half)), ny = dy / Math.max(d, 0.001), nz = dz / Math.max(d, 0.001);
+    let py = nz, pz = -ny;
+    if (pz > 0) { py = -py; pz = -pz; }   // knees bend forward
+    const fy = L.hip.y + ny * d, fz = L.hip.z + nz * d;
+    L.knee.set(L.x, L.hip.y + ny * half + py * up, L.hip.z + nz * half + pz * up);
+    setTube(L.thigh, L.hip, L.knee);
+    setTube(L.shin, L.knee, _ta.set(L.x, fy, fz).clone());
+    L.foot.position.set(L.x, fy - 0.02, fz - 0.03);
+    if (k === 0) { setTube(u.leg, L.knee, _ta.set(L.x, fy, fz).clone()); }
+  }
 }
 const rider = makeRider(); scene.add(rider);
 const CAR_COLOURS = [0xd8dde3, 0x2b2f36, 0x8b1d22, 0x2f4f7a, 0x6d7478, 0xeae4d6, 0x1f3a2f, 0xc94f2b];
@@ -1328,9 +1417,10 @@ function poseRider(dt, prevX) {
   rider.position.set(P.x, P.y + P.yOff, -(P.s - 0.75));
   rider.rotation.set(P.pitch, 0, P.lean);
   rider.scale.set(0.85 * (1 + sq * 0.15), 0.85 * (1 - sq * 0.3), 0.85 * (1 + sq * 0.15));
-  const u = rider.userData, spin = P.s / 0.33;
-  u.wheels.forEach((w) => (w.rotation.x = -spin));
-  u.legL.position.y = 0.8 + Math.sin(spin * 0.5) * 0.08 * (hurt("leg") ? 1.6 : 1); u.legR.position.y = hurt("leg") ? 0.8 : 0.8 - Math.sin(spin * 0.5) * 0.08;   // in a cast: one leg does the work
+  const u = rider.userData, spin = P.s / (BIKE.r * 0.85);
+  for (const w of u.wheels) { w.rotation.x = -spin; }
+  poseLegs(u, -spin * 0.45, hurt("leg"));   // in a cast: the other leg does the work
+  for (const m of u.armR) { m.visible = !hurt("arm"); }
   rider.visible = P.hurtT <= 0 || Math.floor(P.hurtT * 12) % 2 === 0;
 }
 let popTimer = 0;
@@ -1520,14 +1610,13 @@ function crash(o) {
   else if (o.h > 1.2) { vel = [(Math.random() - 0.5) * 3, 6.5, f * 0.35]; }
   rag = makeRagdoll(at, vel, P.v > 13 || Math.random() < 0.35);
   // the bike comes apart: the frame tumbles, both wheels roll off on their own
-  const frameM = new THREE.Group(), fm = mat(0xff6a2b);
-  for (const [len, y, z, rx] of [[0.95, 0.62, 0, 0.18], [0.6, 0.5, 0.25, -0.9], [0.5, 0.55, -0.45, 0.35]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, len), fm); b.position.set(0, y - 0.5, z); b.rotation.x = rx; frameM.add(b); }
-  const hb = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.04), fm); hb.position.set(0, 0.5, -0.6); frameM.add(hb);
+  const frameM = new THREE.Group(), wreck = makeBike(false);
+  wreck.g.position.set(0, -0.5, 0); wreck.g.scale.setScalar(0.85); frameM.add(wreck.g);
   frameM.position.copy(at).add(new THREE.Vector3(0, 0.5, 0)); scene.add(frameM);
   fx.push({ m: frameM, v: new THREE.Vector3(vel[0] * 0.5, 3, vel[2] * 0.5), w: new THREE.Vector3(6, 9, 3), g: 0.12 });
   for (const [z, side] of [[-0.55, 1], [0.5, -1]]) {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.035, 6, 18), mat(0x111111)); w.rotation.y = Math.PI / 2;
-    w.position.copy(at).add(new THREE.Vector3(0, 0.35, z)); scene.add(w);
+    const w = makeWheel(mat(0x22252b), mat(0xb8bec7)).g; w.scale.setScalar(0.85);
+    w.position.copy(at).add(new THREE.Vector3(0, 0.3, z)); scene.add(w);
     fx.push({ m: w, v: new THREE.Vector3(side * (1 + Math.random() * 2), 2.5 + Math.random() * 2, vel[2] * (0.6 + Math.random() * 0.5)), w: new THREE.Vector3(10, 0, side * 3), g: 0.33 });
   }
   const word = sprite(pick(WORDS[o.kind] || ["BONK!"]), "#ffd23f"); word.position.copy(at).add(new THREE.Vector3(0, 2.6, 0)); scene.add(word);

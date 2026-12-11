@@ -75,7 +75,7 @@ Chinatown), and slowly cycles them on the start card. Press V to pick one and st
 | Look | What you see |
 |---|---|
 | Auto (default) | a new layer every block, crossfaded over a second |
-| Combined | near-IR photo and reflectivity, shaded by surface direction, tinted by what each point is; sunlit warm, shade cool; reflectors glow, glass and leaves shimmer; passing cars and people left out. Chinatown uses its real colour scan |
+| Combined | near-IR photo and reflectivity, shaded by surface direction, tinted by what each point is (tan pavement and buildings, cool trees, grey road); reflectors and paint glow, glass shimmers; passing cars and people left out. Chinatown is half its real colour scan |
 | Reflectivity | how strongly each surface reflects the laser: paint, plates and signs glow |
 | Near-IR photo | the sunlight the sensor saw, in grey |
 | See-through | points with a second return behind them (glass, leaves, wires) light up; orange is only ever seen through something. Chinatown was scanned with single returns, so it has none |
