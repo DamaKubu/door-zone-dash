@@ -45,7 +45,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .judges .marks { display: flex; gap: 8px; }
 .judges .marks span { background: #fff; color: #1a0b03; font: 800 20px var(--mono); padding: 4px 10px; border-radius: 6px; min-width: 52px; text-align: center; box-shadow: 0 2px 0 #1a0b03; }
 .judges .jd { font: 500 12px var(--mono); color: var(--dim); text-align: center; }
-.pop { position: fixed; top: 30%; left: 50%; transform: translate(-50%, 0); font-weight: 800; font-size: 30px; color: var(--gold);
+.pop { position: fixed; top: 30%; left: 50%; transform: translate(-50%, 0); width: max-content; max-width: 90vw; text-align: center; font-weight: 800; font-size: clamp(22px, 6.5vw, 30px); color: var(--gold);
   text-shadow: 0 3px 0 #1a0b03, 0 0 12px rgba(0, 0, 0, 0.4); pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s; }
 .pop.show { opacity: 1; transform: translate(-50%, -10px); }
 .menu { position: fixed; inset: 0; display: grid; place-items: center; background: linear-gradient(to bottom, rgba(10, 14, 22, 0.05), rgba(10, 14, 22, 0.55));
@@ -78,6 +78,20 @@ h2 { margin: 0; font-size: 34px; }
 .replay .tag span { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #ff3b30; animation: blink 0.8s steps(2) infinite; }
 .replay .skip { position: absolute; bottom: calc(9vh + 12px); left: 50%; transform: translateX(-50%); font: 600 12px var(--mono); color: var(--dim); text-shadow: 0 1px 0 #000; }
 @media (prefers-reduced-motion: reduce) { .replay .tag span { animation: none; } }
+.where { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 74px); left: 50%; transform: translate(-50%, -6px); pointer-events: none; display: grid; justify-items: center; gap: 1px;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 5px 14px; white-space: nowrap; opacity: 0; transition: opacity 0.4s, transform 0.4s; }
+.where.show { opacity: 1; transform: translate(-50%, 0); }
+.where b { font: 800 16px var(--display); color: var(--ink); }
+.where span { font: 500 12px var(--mono); color: var(--dim); }
+.where small { font: 600 10px var(--mono); color: var(--hot); text-transform: uppercase; letter-spacing: 0.08em; }
+@media (prefers-reduced-motion: reduce) { .where { transition: none; } }
+.loading { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); left: max(16px, env(safe-area-inset-left, 0px)); pointer-events: none;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font: 600 12px var(--mono); color: var(--dim); }
+.practice { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; font: 600 11px var(--mono); color: var(--dim); }
+.practice span { text-transform: uppercase; letter-spacing: 0.08em; margin-right: 2px; }
+.practice button { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 99px; padding: 5px 11px; font: 600 12px var(--mono); cursor: pointer; }
+.practice button:hover { border-color: var(--hot); }
+.practice button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style>
 
 <div class="hud tl" id="hCoins" hidden><b id="vCoins">0</b> coins</div>
@@ -92,15 +106,18 @@ h2 { margin: 0; font-size: 34px; }
 <div class="pop" id="pop"></div>
 <div class="warn" id="warn" hidden>▲ car behind</div>
 <div class="ride" id="ride" hidden>CAR SURF <i><u id="rideBar"></u></i> +<b id="rideCoins">0</b></div>
+<div class="where" id="where" aria-live="polite"><small id="whereN"></small><b id="whereStreet"></b><span id="whereBetween"></span></div>
+<div class="loading" id="loading" hidden>loading lidar dots…</div>
 <div class="replay" id="replay" hidden><div class="tag"><span></span>REPLAY</div><div class="skip">any key or tap to skip</div></div>
 
 <div class="menu" id="menu">
   <div class="card" id="card">
     <h1>Door Zone <span>Dash</span></h1>
-    <p>Real San Francisco streets, measured by lidar. Three lanes on your side: beside the parked cars, where doors fly open; the middle, where cars stop; and the centre line, where cars from behind overtake. Jump the cones and open doors, hop from roof to roof (trucks only from a car), grab the coins. It only gets faster.</p>
-    <div class="keys"><b>← →</b> switch lane · <b>↑ / Space</b> jump · <b>↓</b> drop · <b>V</b> look · <b>M</b> music<br>Phone: swipe left, right, up, down</div>
+    <p>Six real San Francisco blocks, scanned by lidar. Dodge the doors, hop the car roofs, surf the cars that pass you. It only gets faster.</p>
+    <div class="keys"><b>← →</b> lane · <b>↑ / Space</b> jump · <b>↓</b> drop · <b>V</b> look · <b>M</b> music<br>Phone: swipe left, right, up, down</div>
     <button class="go" id="play" type="button">Ride</button>
-    <div class="credit">Streets: Ouster public sample data (Pacific Heights). Traffic, doors and obstacles are made up. <a href="classic.html">Classic mode</a> · <a href="paper/room_to_pass.pdf">How the streets were made (paper)</a></div>
+    <div class="practice" id="practice"></div>
+    <div class="credit">Streets: Ouster public sample data (Pacific Heights, Chinatown). Traffic, doors and obstacles are made up. <a href="classic.html">Classic mode</a> · <a href="paper/room_to_pass.pdf">How the streets were made (paper)</a></div>
   </div>
 </div>
 
@@ -151,13 +168,40 @@ async function loadDots(li) {
   for (const q of segs) if (q.d === b) { pts.position.z = -q.S; scene.add(pts); }
   applyLook();
 }
+async function loadAllDots() {
+  for (const li of ORDER) {
+    try { await loadDots(li); } catch (e) { console.warn("dots for block " + li + " didn't load"); }
+  }
+}
 const NIGHT = new THREE.Color(0x07090d);
 function applyLook() {
   const dots = look === "dots" && segs.some((q) => q.d.dots);   // until the dots arrive, show the street in daylight
-  for (const q of segs) { q.group.visible = !dots || !q.d.dots; if (q.d.dots) q.d.dots.visible = dots; }
+  for (const q of segs) {
+    q.group.visible = !dots || !q.d.dots;
+    if (q.d.dots) { q.d.dots.visible = dots; }
+    if (q.cross) { q.cross.visible = dots; }
+  }
   scene.background = dots ? NIGHT : SKY; scene.fog.color.copy(scene.background);
   groundPlane.visible = !dots;
   document.body.style.background = dots ? "#07090d" : "";
+}
+const CROSS_WIDTH = 60, CROSS_DENSITY = 22;   // the crossing between two scans, drawn as dots: metres across, dots per square metre
+let crossGeo = null;
+function crossingDots() {   // asphalt dots with a zebra crossing at each side, so the lidar look runs on from block to block
+  if (!crossGeo) {
+    const n = Math.round(GAP * CROSS_WIDTH * CROSS_DENSITY), pos = new Float32Array(3 * n), col = new Uint8Array(3 * n);
+    for (let k = 0; k < n; k++) {
+      const x = (Math.random() - 0.5) * CROSS_WIDTH, z = Math.random() * GAP;
+      const zebra = Math.abs(x) < 6 && (z < 3 || z > GAP - 3) && Math.floor((x + 6) / 0.6) % 2 === 0;
+      const grey = zebra ? 140 + Math.random() * 50 : 45 + Math.random() * 40;
+      pos[3 * k] = x; pos[3 * k + 1] = 0.02; pos[3 * k + 2] = -z;
+      col[3 * k] = grey; col[3 * k + 1] = grey + 4; col[3 * k + 2] = grey + 12;
+    }
+    crossGeo = new THREE.BufferGeometry();
+    crossGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); crossGeo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+  }
+  const pts = new THREE.Points(crossGeo, dotMat); pts.frustumCulled = false;
+  return pts;
 }
 const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: 0xb3ad9f }));
 groundPlane.rotation.x = -Math.PI / 2; groundPlane.position.y = -0.06; scene.add(groundPlane);
@@ -167,7 +211,7 @@ const mat = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0
 const glow = (c, k) => mat(c, new THREE.Color(c).multiplyScalar(k || 0.45));   // obstacles light themselves a little: easy to spot
 
 // ---------------------------------------------------------------- the street: measured blocks stitched end to end
-const ORDER = [0, 1, 2, 3, 4], GAP = 14;   // the five two-way Pacific Heights blocks, a 14 m crossing between them
+const ORDER = [0, 1, 2, 3, 4, 5], GAP = 14;   // five two-way Pacific Heights blocks, then one-way Chinatown; a 14 m crossing between them
 let META = null, segs = [];
 const built = {};   // per level: street group (built once) and smoothed lane data
 function prepare(li) {
@@ -200,7 +244,11 @@ function addSeg() {
   d.group.position.z = -S; scene.add(d.group);
   if (d.dots) { d.dots.position.z = -S; scene.add(d.dots); }
   d.group.visible = look !== "dots" || !d.dots; if (d.dots) d.dots.visible = look === "dots";
-  segs.push({ k, S, len: d.len, d, group: d.group, hinges: d.hinges.map((h) => ({ s: S + h.s, x: h.x, used: false })) });
+  let cross = null;
+  if (prev) {
+    cross = crossingDots(); cross.position.z = -(prev.S + prev.len); cross.visible = look === "dots" && !!d.dots; scene.add(cross);
+  }
+  segs.push({ k, S, len: d.len, d, group: d.group, cross, hinges: d.hinges.map((h) => ({ s: S + h.s, x: h.x, used: false })) });
 }
 function hardLine(s) {   // the raw kerb/parked-car line where you are (no smoothing); 99 in the crossings
   for (const g of segs) if (s >= g.S && s <= g.S + g.len) return g.d.raw[Math.max(0, Math.min(g.d.raw.length - 1, Math.round((s - g.S) / 0.5)))];
@@ -264,6 +312,22 @@ const laneX = (i, s) => {   // between half-metre samples, interpolate
   return u + (v - u) * f;
 };
 const oncomingX = (s) => geo(s).c - 1.9;
+function oneWayAt(s) {   // 1 in a one-way block, 0 in a two-way one, easing across the crossing between them
+  let w = 0;
+  for (const q of segs) {
+    if (!q.d.level.one_way) { continue; }
+    const into = Math.min(s - (q.S - GAP), q.S + q.len + GAP - s) / GAP;
+    w = Math.max(w, Math.max(0, Math.min(1, into)));
+  }
+  return w;
+}
+function blockAt(s) {   // the block you are riding into: it counts from a few metres before its first kerb
+  let here = null;
+  for (const q of segs) {
+    if (s >= q.S - 4) { here = q; }
+  }
+  return here;
+}
 
 // ---------------------------------------------------------------- models
 function makeRider() {
@@ -327,7 +391,7 @@ function doorMesh() {
 // clears cones, bins and doors, reaches car roofs, but not a truck roof (3.4 m, needs 2.4 m) from the street
 const JUMP = 9.3, G_UP = 21, G_DOWN = 34, HANG_V = 2.2, HANG_G = 0.55, DROP_V = -15;
 const JUMP_BUFFER = 0.14, COYOTE = 0.1;   // a jump pressed a little early still happens; so does one a little late off a roof edge
-const LANE_TIME = 0.16, BUMP_GRACE = 0.3;
+const LANE_TIME = 0.16, BUMP_GRACE = 0.3, STEP = 1 / 120;
 const SURF_TIME = 3.5, SURF_COIN_EVERY = 0.5, SURF_X = -0.6;   // riding a car from behind: how long, a coin every half second
 const BEHIND_KEEP = 130;   // keep the street and obstacles this far behind you so the crash replay has them
 let passers = [], scenery = [], nextPasser = 0, nextOncoming = 0;
@@ -336,7 +400,7 @@ const cam = { x: 0, y: 3.4, lx: 0, ly: 0.9 };
 function reset() {
   for (const o of objs) scene.remove(o.mesh); for (const c of coins) scene.remove(c.mesh); objs = []; coins = [];
   for (const o of passers.concat(scenery)) scene.remove(o.mesh); passers = []; scenery = [];
-  for (const q of segs) { scene.remove(q.group); if (q.d.dots) scene.remove(q.d.dots); } segs = []; laneCache.clear(); rawCache.clear(); clipCache.clear();
+  for (const q of segs) { scene.remove(q.group); if (q.d.dots) { scene.remove(q.d.dots); } if (q.cross) { scene.remove(q.cross); } } segs = []; laneCache.clear(); rawCache.clear(); clipCache.clear();
   while (segs.length < 3) addSeg();
   P = { s: 6, lane: 0, prevLane: 0, t: 1, ox: 0, x: 0, y: 0, vy: 0, air: false, v: 9, coins: 0, dist: 0, dead: false,
     jumpBuf: 0, coyote: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, chain: 0, lastRoof: null, onCar: null };
@@ -356,8 +420,12 @@ function spawnRow(s) {
   const easy = Math.max(0, 1 - runT / 40);   // the first 40 s are gentler
   const hinge = segs.flatMap((q) => q.hinges).find((h) => !h.used && Math.abs(h.s - s) < 5 && Math.abs(h.x - 0.85 - laneX(0, h.s)) < 1.2);
   const A = hinge && Math.random() < 0.6 ? "door" : weighted([["cones", 2], ["boxes", 1.5], ["bin", 1], ["coins", 2], ["empty", 1 + 3 * easy]]);
-  const B = weighted([["car", 2.5], ["slow", 2], ["van", 0.8], ["truck", 0.7], ["barrier", 1], ["cones", 1], ["coins", 1.5], ["empty", 1 + 3 * easy]]);
-  const C = weighted([["coins", 2], ["empty", 2.5 + 2 * easy]]);
+  let B = weighted([["car", 2.5], ["slow", 2], ["van", 0.8], ["truck", 0.7], ["barrier", 1], ["cones", 1], ["coins", 1.5], ["empty", 1 + 3 * easy]]);
+  let C = weighted([["coins", 2], ["empty", 2.5 + 2 * easy]]);
+  if (oneWayAt(s) > 0) {   // one-way street: cars from behind pass in the middle, so the obstacles move to the left side
+    B = weighted([["coins", 2], ["empty", 2]]);
+    C = weighted([["cones", 2], ["boxes", 1.5], ["bin", 1], ["coins", 2], ["empty", 1 + 3 * easy]]);
+  }
   const row = [A, B, C];
   if (row.every((k) => BLOCKING.has(k))) row[(Math.random() * 3) | 0] = "coins";
   row.forEach((kind, lane) => place(kind, lane, s, lane === 0 ? hinge : null));
@@ -366,19 +434,24 @@ function spawnJam(s) {
   // a jam in the middle lane: 3-5 stopped vehicles nose to tail, small gaps you hop; a truck only ever follows a car
   const n = 3 + ((Math.random() * 3) | 0); let at = s, prev = null;
   for (let k = 0; k < n; k++) {
-    const truck = prev === "car" && k < n - 1 && Math.random() < 0.45, len = truck ? 9 : 4.5, h = truck ? 3.4 : 1.5;
-    const mesh = truck ? truckMesh() : makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); scene.add(mesh);
-    if (truck) mesh.userData.haz.forEach((l) => (l.visible = false));
-    objs.push({ kind: truck ? "truck" : "car", lane: 1, s: at, len, h, mesh, speed: 0, platform: true, jam: true });
-    const per = truck ? 7 : 3;
-    for (let j = 0; j < per; j++) addCoin(1, at + 0.7 + j * ((len - 1.4) / Math.max(1, per - 1)), h + 0.7, 0, objs[objs.length - 1]);
+    const truck = prev === "car" && k < n - 1 && Math.random() < 0.45;
+    at += addJamVehicle(truck, at) + 1.6 + Math.random() * 1.6;
     prev = truck ? "truck" : "car";
-    at += len + 1.6 + Math.random() * 1.6;
   }
   // beside it: the door zone gets a van at the start now and then, so the roofs are the way through
   if (Math.random() < 0.5) place("van", 0, s + 3);
   else for (let k = 0; k < 5; k++) addCoin(0, s + 4 + k * 2.2, 0.9);
   return at;
+}
+function addJamVehicle(truck, at) {   // a stopped car or truck in the middle lane, coins along its roof; returns its length
+  const len = truck ? 9 : 4.5, h = truck ? 3.4 : 1.5;
+  const mesh = truck ? truckMesh() : makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); scene.add(mesh);
+  if (truck) { mesh.userData.haz.forEach((l) => (l.visible = false)); }
+  const o = { kind: truck ? "truck" : "car", lane: 1, s: at, len, h, mesh, speed: 0, platform: true, jam: true };
+  objs.push(o);
+  const per = truck ? 7 : 3;
+  for (let j = 0; j < per; j++) { addCoin(1, at + 0.7 + j * ((len - 1.4) / (per - 1)), h + 0.7, 0, o); }
+  return len;
 }
 function place(kind, lane, s, hinge) {
   const v = P.v, tMeet = Math.max(0.5, (s - P.s) / v);
@@ -440,8 +513,9 @@ function bump() { shake = 0.15; }
 addEventListener("keydown", (e) => {
   if (mode === "replay") { if (!e.repeat) { e.preventDefault(); endReplay(); } return; }
   // on the start card or after a crash, any key rides (except the settings keys); held keys don't restart by accident
-  if ((mode === "menu" || mode === "over") && !e.repeat && META && !($("play") && $("play").disabled) && (mode === "menu" || performance.now() - overAt > 500) && $("settings").hidden && !e.ctrlKey && !e.metaKey && !e.altKey
-      && !["KeyM", "KeyV", "Escape", "Tab", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); start(); return; }
+  const onButton = e.target.closest && e.target.closest("button");
+  if ((mode === "menu" || mode === "over") && !e.repeat && META && !onButton && !($("play") && $("play").disabled) && (mode === "menu" || performance.now() - overAt > 500) && $("settings").hidden && !e.ctrlKey && !e.metaKey && !e.altKey
+      && !["KeyM", "KeyV", "Escape", "Tab", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); start(mode === "over" ? practiceName : null); return; }
   if (["ArrowLeft", "KeyA"].includes(e.code)) { moveLane(+1); e.preventDefault(); }   // lanes count right-to-left
   if (["ArrowRight", "KeyD"].includes(e.code)) { moveLane(-1); e.preventDefault(); }
   if (["ArrowUp", "KeyW", "Space"].includes(e.code)) { e.preventDefault(); if (mode === "ride") input.jump = 1; }
@@ -465,8 +539,8 @@ addEventListener("pointerup", (e) => {
   if (mode === "replay") { endReplay(); return; }
   if (!tap) return;
   if (mode === "ride") input.jump = 1;
-  else if (mode === "menu" && META) start();
-  else if (mode === "over" && performance.now() - overAt > 500) start();
+  else if (mode === "menu" && META) start(null);
+  else if (mode === "over" && performance.now() - overAt > 500) start(practiceName);
 });
 
 // ---------------------------------------------------------------- the run
@@ -479,6 +553,7 @@ function update(dt) {
     const q = segs.shift();
     scene.remove(q.group);
     if (q.d.dots) { scene.remove(q.d.dots); }
+    if (q.cross) { scene.remove(q.cross); }
     laneCache.clear(); rawCache.clear(); clipCache.clear();
   }
   // lane change: a quick ease-out from wherever you were; on a car's roof you sit where the car is
@@ -500,6 +575,7 @@ function update(dt) {
   for (const o of objs) {
     if (o.dead) continue;
     if (o.speed > 0) for (const f of objs) if (f !== o && f.lane === o.lane && f.s > o.s && f.s < o.s + o.len + 1.5) { o.speed = 0; o.s = Math.min(o.s, f.s - o.len - 1.2); }
+    if (o.speed > 0 && oneWayAt(o.s + o.len) > 0) { o.speed = 0; o.leaving = true; }   // a slow car stops short of the one-way street, then goes once it's behind you
     if (o.speed) o.s += o.speed * dt;
     if (o.kind === "door" && !o.open && o.s - P.s < P.v * 1.25) { o.open = true; sfx("door"); }
     if (o.kind === "door" && o.open) { o.angle = Math.min(1.15, o.angle + dt * 4.5); o.mesh.rotation.y = -o.angle; }
@@ -539,8 +615,8 @@ function update(dt) {
   if (P.onCar && !wasOn && !P.onCar.surfed) startSurf(P.onCar);
   const yBefore = P.y;
   if (P.air) {
-    const g = P.vy > 0 ? G_UP : G_DOWN, hang = Math.abs(P.vy) < HANG_V ? HANG_G : 1;
-    P.vy -= g * hang * dt; P.y += P.vy * dt;
+    const g = (P.vy > 0 ? G_UP : G_DOWN) * (Math.abs(P.vy) < HANG_V ? HANG_G : 1);
+    P.y += P.vy * dt - 0.5 * g * dt * dt; P.vy -= g * dt;
     if (P.y <= support && P.vy <= 0) { land(support, supportBy, yBefore); }
   } else if (support < P.y - 0.05) {
     P.air = true; P.vy = 0; P.coyote = COYOTE;
@@ -562,17 +638,17 @@ function update(dt) {
     for (let k = 0; k < n; k++) {
       const s = P.s - 34 - k * 9;
       if (passers.some((c) => Math.abs(c.s - s) < 8)) continue;
-      const mesh = makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); scene.add(mesh);
-      passers.push({ s, v, mesh, honked: false });
+      passers.push({ s, v, v0: v, mesh: addCarMesh(), honked: false });
     }
   }
-  let warn = false;
+  let warn = false, warnHot = false;
   passers.sort((a, b) => b.s - a.s);
   for (let i = 0; i < passers.length; i++) {
     const c = passers[i], ahead = passers[i - 1], sBefore = c.s;
     const riding = c === P.onCar && !c.shrug;
     if (riding) { c.v += (P.v + 3 - c.v) * Math.min(1, dt * 2); }   // the driver notices and eases off a little
     if (c.shrug) { c.v += 9 * dt; }
+    else if (!riding && c.v0) { c.v += (Math.max(c.v0, P.v + 6) - c.v) * smooth(dt, 1.5); }   // held up behind another car: back up to speed once it's clear
     c.s += c.v * dt;
     if (ahead && c.s > ahead.s - 7) { c.s = ahead.s - 7; c.v = Math.min(c.v, ahead.v); }   // no driving into the car in front
     if (riding) {   // the car carries you: you move exactly as it does, settling into the middle of the roof
@@ -580,25 +656,32 @@ function update(dt) {
       P.s += gain; P.dist += gain;
       surfTick(c, dt);
     }
-    const x = laneX(2, c.s) + SURF_X; c.x = x;   // drivers ease over the centre line a little as they pass
+    const w = oneWayAt(c.s), x = (laneX(2, c.s) + SURF_X) * (1 - w) + laneX(1, c.s) * w; c.x = x;   // over the centre line a little; on a one-way street, down the middle
+    c.lane = w > 0.5 ? 1 : 2;
     c.mesh.position.set(x, 0, -(c.s - 2.25));
     const behind = P.s - 1.2 - c.s, eta = behind / Math.max(1, c.v - P.v);
-    if (behind > 0 && eta < 2.2) { warn = true; if (!c.honked && P.lane === 2) { c.honked = true; sfx("honk"); } }
+    if (behind > 0 && eta < 2.2) {
+      warn = true;
+      if (P.lane === c.lane) { warnHot = true; }
+      if (!c.honked && P.lane === c.lane) { c.honked = true; sfx("honk"); }
+    }
     if (c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - x) < 1.2 && P.y < 0.65 && c !== P.onCar && !c.shrug) {
       const fromSide = c.s - (P.s - 1.2) > 1.5;   // it was already beside you when you swerved into it
       if (fromSide && (P.bumpT > 0 || P.t < 1)) {
         if (P.bumpT <= 0) { bounceBack(); }
         continue;
       }
-      return crash({ kind: "passer", lane: 2, s: c.s - 4.5, len: 4.5 });
+      return crash({ kind: "passer", lane: c.lane, s: c.s - 4.5, len: 4.5 });
     }
   }
   passers = passers.filter((c) => { if (c.s > P.s + 160) { scene.remove(c.mesh); return false; } return true; });
   const surfing = !!P.onCar && !P.onCar.shrug;
   if ($("ride").hidden === surfing) { $("ride").hidden = !surfing; }
-  $("warn").hidden = !warn; $("warn").classList.toggle("hot", warn && P.lane === 2);
+  if ($("warn").hidden === warn) { $("warn").hidden = !warn; }
+  $("warn").classList.toggle("hot", warnHot);
   // oncoming traffic in its own lane: scenery, you never ride there
-  if (runT > nextOncoming) {
+  const oneWayNear = segs.some((q) => q.d.level.one_way && P.s + 170 > q.S - GAP && P.s < q.S + q.len + GAP);   // a car spawned now would drive the wrong way down it
+  if (runT > nextOncoming && !oneWayNear) {
     nextOncoming = runT + 0.8 + Math.random() * 1.6;
     const mesh = makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); mesh.rotation.y = Math.PI; mesh.userData.oncoming = true; scene.add(mesh);
     scenery.push({ s: P.s + 170, v: 9 + Math.random() * 4, mesh });
@@ -608,16 +691,28 @@ function update(dt) {
   // new rows ahead; clean up behind
   const gap = 20 - 11 * ramp(110);
   while (nextPat < P.s + 120) {
-    if (runT > 8 && Math.random() < 0.14) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
+    if (runT > 8 && Math.random() < 0.14 && oneWayAt(nextPat) === 0 && oneWayAt(nextPat + 50) === 0) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
     else { spawnRow(nextPat); nextPat += gap * (0.85 + Math.random() * 0.3); }
   }
-  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400) { scene.remove(o.mesh); return false; } return true; });
+  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8)) { scene.remove(o.mesh); return false; } return true; });
   coins = coins.filter((c) => { if (c.got || c.s < P.s - BEHIND_KEEP) { scene.remove(c.mesh); return false; } return true; });
   poseRider(dt, prevX);
   // HUD
-  $("vCoins").textContent = P.coins; $("vScore").textContent = Math.floor(P.dist + P.coins * 10); $("vSpeed").textContent = Math.round(P.v * 3.6);
+  setText("vCoins", P.coins); setText("vScore", Math.floor(P.dist + P.coins * 10)); setText("vSpeed", Math.round(P.v * 3.6));
+  const here = blockAt(P.s);
+  if (here && here !== P.block) { P.block = here; showBlock(here); }
   music.tempo = 118 + Math.min(40, runT * 0.6);
 }
+function setText(id, v) { const el = $(id), t = String(v); if (el.textContent !== t) { el.textContent = t; } }
+let whereTimer = 0;
+function showBlock(q) {   // a small label as you ride into each scanned block
+  const parts = q.d.level.name.split(" · ");
+  $("whereStreet").textContent = parts[0]; $("whereBetween").textContent = parts[1] || "";
+  $("whereN").textContent = `block ${ORDER.indexOf(META.levels.indexOf(q.d.level)) + 1} of ${ORDER.length}`;
+  $("where").classList.add("show");
+  clearTimeout(whereTimer); whereTimer = setTimeout(() => $("where").classList.remove("show"), 2800);
+}
+function hideBlock() { clearTimeout(whereTimer); $("where").classList.remove("show"); }
 function smooth(dt, rate) { return 1 - Math.exp(-dt * rate); }   // frame-rate independent easing towards a target
 function land(h, by, yBefore) {
   const impact = Math.min(1, -P.vy / 12);
@@ -666,15 +761,15 @@ function poseRider(dt, prevX) {
   u.legL.position.y = 0.8 + Math.sin(spin * 0.5) * 0.08; u.legR.position.y = 0.8 - Math.sin(spin * 0.5) * 0.08;
 }
 let popTimer = 0;
-function popText(text) {
+function popText(text, ms) {
   const el = $("pop");
   el.textContent = text; el.classList.add("show");
-  clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove("show"), 750);
+  clearTimeout(popTimer); popTimer = setTimeout(() => el.classList.remove("show"), ms || 750);
 }
 const _c = new THREE.Vector3(), _w = new THREE.Vector3();
 function updateCamera(dt) {
   if (rag) {
-    const pts = Object.values(rag.pts); _c.set(0, 0, 0); for (const p of pts) _c.add(_w.set(p.x, p.y, p.z)); _c.multiplyScalar(1 / pts.length);
+    const pts = rag.list; _c.set(0, 0, 0); for (const p of pts) _c.add(_w.set(p.x, p.y, p.z)); _c.multiplyScalar(1 / pts.length);
     let spread = 0; for (const p of pts) spread = Math.max(spread, Math.hypot(p.x - _c.x, p.z - _c.z));
     const d = 4.2 + spread * 1.1;
     _w.set(_c.x - d * 0.45, 1.6 + d * 0.35, _c.z + d * 0.85);
@@ -748,7 +843,7 @@ function makeRagdoll(at, vel, breakArm) {
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf4f4f4)); helmet.position.y = 0.03; head.add(helmet);
   scene.add(head);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.18), mat(0xffd23f)); scene.add(pack);
-  return { pts, sticks, bones, head, pack, t: 0, breakArm, broken: false, hits: 0, h: 1 / 120, acc: 0,
+  return { pts, list: Object.values(pts), sticks, bones, head, pack, t: 0, breakArm, broken: false, hits: 0, h: 1 / 120, acc: 0,
     st: { maxH: 0, air: 0, rot: 0, ang: null, bounces: 0, down: false, slide: 0, x0: at.x, z0: at.z, landed: false } };
 }
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
@@ -758,7 +853,7 @@ function stepRagdoll(r, dt) {
   r.acc = Math.min(0.1, r.acc + dt);
   for (; r.acc >= r.h; r.acc -= r.h) {
     const h = r.h;
-    for (const p of Object.values(r.pts)) {
+    for (const p of r.list) {
       const vx = (p.x - p.px) * 0.995, vy = (p.y - p.py) * 0.995, vz = (p.z - p.pz) * 0.995;
       p.px = p.x; p.py = p.y; p.pz = p.z;
       p.x += vx; p.y += vy - 14 * h * h; p.z += vz;
@@ -806,7 +901,7 @@ function stepRagdoll(r, dt) {
   if (pv.y < 0.14 && !S.down) { S.down = true; S.bounces++; } else if (pv.y > 0.35) S.down = false;
   S.slide = Math.hypot(pv.x - S.x0, pv.z - S.z0);
   const Pp = r.pts.pelvis, still = Math.hypot(Pp.x - Pp.px, Pp.y - Pp.py, Pp.z - Pp.pz) < 0.004;
-  if (!r.over && (r.t > 3.2 || (r.t > 1.4 && still))) { r.over = true; setTimeout(finishCrash, 700); }
+  if (!r.over && (r.t > 2.4 || (r.t > 1.2 && still))) { r.over = true; setTimeout(finishCrash, 350); }
   // keep the game's position on the body (ground, culling)
   const k = Math.min(1, dt * 3);
   P.s += (-Pv.z + 3 - P.s) * k; P.x += (Pv.x - P.x) * k; P.y += (Math.max(0, Pv.y - 0.9) - P.y) * k;
@@ -815,6 +910,7 @@ function clearRag() { if (!rag) return; for (const b of rag.bones) scene.remove(
 function crash(o) {
   if (P.dead) return;
   if (location.hash.startsWith("#bot")) console.log(`BOT crash ${o.kind} lane=${o.lane} P.lane=${P.lane} y=${P.y.toFixed(2)} os=${o.s.toFixed(1)} ps=${P.s.toFixed(1)} px=${P.x.toFixed(2)}`);
+  hideBlock();
   P.dead = true; mode = "crash"; rec.crashT = rec.t; slow = 1.1; $("warn").hidden = true; $("ride").hidden = true; shake = 0.18; sfx("crash"); music.stop();
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) {}
   rider.visible = false;
@@ -853,7 +949,7 @@ function clearFx() { for (const f of fx) scene.remove(f.m); fx = []; clearRag();
 const REC_KEEP = 5, REPLAY_BEFORE = 2.2, REPLAY_AFTER = 1.7, REC_STRIDE = 10;   // seconds of game time; floats per mesh per frame
 const rec = { frames: [], t: 0, crashT: -1 };
 let replay = null;
-const _rv = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rf = new THREE.Vector3();
+const _rv = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rf = new THREE.Vector3(), _rw = new THREE.Vector3(), _rl = new THREE.Vector3();
 function recordFrame(dt) {   // every moving thing's transform this frame; frames older than REC_KEEP fall off the front
   if (rec.crashT >= 0 && rec.t > rec.crashT + REPLAY_AFTER) return;
   rec.t += dt;
@@ -932,8 +1028,8 @@ function showReplayFrame(dt) {
   _rf.fromArray(A.focus).lerp(_rv.fromArray(B.focus), f);
   // the camera swings round the left side from behind to side-on, above the roofs of the oncoming cars
   const a = -1.1 + 1.3 * (R.t - R.t0) / Math.max(0.1, R.end - R.t0), d = 6.5;
-  const want = new THREE.Vector3(_rf.x - d * Math.cos(a), 3.0 + _rf.y * 0.5, _rf.z - d * Math.sin(a));
-  const look = new THREE.Vector3(_rf.x, Math.max(0.5, _rf.y + 0.4), _rf.z);
+  const want = _rw.set(_rf.x - d * Math.cos(a), 3.0 + _rf.y * 0.5, _rf.z - d * Math.sin(a));
+  const look = _rl.set(_rf.x, Math.max(0.5, _rf.y + 0.4), _rf.z);
   if (!R.cam) { R.cam = want.clone(); R.look = look.clone(); }
   R.cam.lerp(want, smooth(dt, 6)); R.look.lerp(look, smooth(dt, 8));
   camera.position.copy(R.cam); camera.lookAt(R.look);
@@ -966,18 +1062,22 @@ function judgeCrash() {
 function gameOver() {
   if (P.noOver) return;
   const J = judgeCrash(), style = J ? J.pts : 0;
-  const bestCrash = store.get("dash-bestcrash", 0), newCrash = style > bestCrash; if (newCrash) store.set("dash-bestcrash", style);
-  const score = Math.floor(P.dist + P.coins * 10 + style), isBest = score > best; best = Math.max(best, score); store.set("dash-best", best);
+  const bestCrash = store.get("dash-bestcrash", 0), newCrash = style > bestCrash && !practiceName;
+  if (newCrash) { store.set("dash-bestcrash", style); }
+  const score = Math.floor(P.dist + P.coins * 10 + style), isBest = score > best && !practiceName;   // practice runs don't count
+  if (isBest) { best = score; store.set("dash-best", best); }
   mode = "over"; overAt = performance.now();
-  $("card").innerHTML = `<h2>${isBest ? "New best!" : "Crashed"}</h2>
+  $("card").innerHTML = `<h2>${isBest ? "New best!" : practiceName ? "Practice" : "Crashed"}</h2>
     <div class="big"><div><b>${score}</b>score</div><div><b>${P.coins}</b>coins</div><div><b>${Math.round(P.dist)} m</b>ridden</div></div>
     ${J ? `<div class="judges"><div class="jt">Crash style: <b>${J.name}</b>${newCrash ? " · best crash yet!" : ""}</div>
       <div class="marks">${J.marks.map((m) => `<span>${m.toFixed(1)}</span>`).join("")}</div>
       <div class="jd">+${style} style · ${J.h.toFixed(1)} m high · ${J.air.toFixed(1)} s airtime · ${J.flips.toFixed(1)} flips${J.arm ? " · lost an arm" : ""}</div></div>` : ""}
     <p>Best ${best}. Best crash ${Math.max(style, bestCrash)}. Top speed ${Math.round(P.v * 3.6)} km/h.</p>
-    <button class="go" id="again" type="button">Ride again</button>
+    <button class="go" id="again" type="button">${practiceName ? "Try again" : "Ride again"}</button>
+    <div class="practice" id="practice"></div>
     <div class="keys">Any key or tap to go again</div>`;
-  $("menu").hidden = false; $("again").onclick = start;
+  fillPractice($("practice"), !!practiceName);
+  $("menu").hidden = false; $("again").onclick = () => start(practiceName);
 }
 
 // ---------------------------------------------------------------- sound: effects and an original funky 8-bit loop
@@ -1082,16 +1182,83 @@ paintSettings();
 
 // ---------------------------------------------------------------- flow and loop
 let overAt = 0;
-function start() {
+function start(practice) {
   audio(); clearFx(); reset(); mode = "ride";
+  practiceName = practice || null;
+  if (practiceName) { stage(practiceName); }
   $("menu").hidden = true; $("replay").hidden = true; ["hCoins", "hScore", "hSpeed"].forEach((id) => ($(id).hidden = false));
   music.stop(); music.start();
+}
+// ---------------------------------------------------------------- practice: straight into one situation, then the ride goes on as usual
+const PRACTICE = [["surf", "Car surf"], ["roofs", "Roof hops"], ["doors", "Doors"], ["crash", "Crash test"]];
+let practiceName = null;
+function fillPractice(el, withFullRide) {
+  el.textContent = "";
+  const label = document.createElement("span"); label.textContent = "Practice"; el.append(label);
+  const items = withFullRide ? [["", "Full ride"]].concat(PRACTICE) : PRACTICE;
+  for (const [name, text] of items) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = text;
+    b.onclick = () => start(name || null);
+    el.append(b);
+  }
+}
+function stage(name) {
+  for (const o of objs) { scene.remove(o.mesh); }
+  for (const c of coins) { scene.remove(c.mesh); }
+  objs = []; coins = [];
+  if (name === "surf") {   // three cars come up behind you, one after another: jump as each one reaches you
+    setRunTime(8); setLaneNow(2);
+    for (let k = 0; k < 3; k++) { passers.push({ s: P.s - 24 - k * 36, v: P.v + 8, v0: P.v + 8, mesh: addCarMesh(), honked: false }); }
+    nextPasser = runT + 18; nextPat = P.s + 150;
+    popText("Jump as a car reaches you", 2200);
+  }
+  if (name === "roofs") {   // vans shut both outer lanes: step across onto the jam's roofs, car to truck to car
+    setRunTime(12); setLaneNow(0);
+    const at = P.s + 22;
+    let s = at;
+    for (const truck of [false, true, false, false]) { s += addJamVehicle(truck, s) + 1.8; }
+    place("van", 0, at + 6); place("van", 2, at + 6);
+    nextPasser = runT + 12; nextPat = s + 25;
+    popText("Jump on, then hop roof to roof", 2200);
+  }
+  if (name === "doors") {   // doors swing open by the parked cars: jump them, or get out of the door zone
+    setRunTime(10); setLaneNow(0);
+    let last = P.s + 20, n = 0;
+    for (const q of segs) {
+      for (const h of q.hinges) {
+        if (n < 5 && !h.used && h.s > last + 12 && Math.abs(h.x - 0.85 - laneX(0, h.s)) < 1.2) { place("door", 0, h.s, h); last = h.s; n++; }
+      }
+    }
+    for (let k = n; k < 3; k++) { last += 18; place("cones", 0, last); }
+    nextPasser = runT + 10; nextPat = last + 25;
+    popText("Doors! Jump them", 2200);
+  }
+  if (name === "crash") {   // everything shut at full speed: pick your crash, then watch the replay and the judges
+    setRunTime(60); setLaneNow(1);
+    const at = P.s + P.v * 2.6;
+    place("van", 0, at); place("truck", 1, at); place("van", 2, at);
+    nextPasser = 1e9; nextPat = at + 200;
+    popText("Pick your crash", 2200);
+  }
+}
+function setRunTime(t) { runT = t; P.v = 9 + 16 * ramp(100); nextOncoming = runT + 1; }
+function setLaneNow(lane) {
+  P.lane = P.prevLane = lane; P.t = 1; P.ox = 0; P.x = laneX(lane, P.s);
+  cam.x = P.x; cam.lx = P.x;
+}
+function addCarMesh() { const mesh = makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); scene.add(mesh); return mesh; }
+function paintLoading() {   // the lidar look is on but this block's dots haven't arrived yet
+  const here = P ? blockAt(P.s) : null, waiting = look === "dots" && here !== null && !here.d.dots && mode !== "replay";
+  if ($("loading").hidden === waiting) { $("loading").hidden = !waiting; }
 }
 let last = performance.now();
 function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (slow > 0) { slow -= dt; dt *= 0.4; }   // slow motion right after a crash
-  if (mode === "ride") update(dt);
+  if (mode === "ride") {   // the same physics at any frame rate: never step more than STEP at a time
+    const n = Math.ceil(dt / STEP - 1e-6);
+    for (let k = 0; k < n && mode === "ride"; k++) update(dt / n);
+  }
   else if (mode === "menu" && P) { P.s += dt * 6; while (segs[segs.length - 1].S < P.s + 200) addSeg(); rider.position.set(laneX(1, P.s), 0, -(P.s - 0.75)); P.x = laneX(1, P.s); }
   if (mode === "replay") {
     updateReplay(dt);
@@ -1100,6 +1267,7 @@ function frame(now) {
     if (mode === "ride" || mode === "crash") recordFrame(dt);
     if (P) updateCamera(dt);
   }
+  paintLoading();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -1110,9 +1278,10 @@ function frame(now) {
   await new Promise((r) => setTimeout(r, 30));
   for (const li of ORDER) prepare(li);
   reset(); applyLook();
-  Promise.all(ORDER.map((li) => loadDots(li).catch(() => {})));   // the dots arrive in the background; the street shows until they do
+  loadAllDots();   // in the background, the first block first; the drawn street shows until they arrive
   $("play").textContent = "Ride"; $("play").disabled = false;
-  $("play").onclick = start;
+  $("play").onclick = () => start(null);
+  fillPractice($("practice"), false);
   requestAnimationFrame(frame);
   if (location.hash === "#lanes") {
     let worst = [0, 0, 0], at = [0, 0, 0], tight = 99;
@@ -1148,8 +1317,7 @@ function frame(now) {
   }
   if (location.hash === "#roof") {   // test: a jam right ahead (car, truck, car); the bot rides the roofs
     start(); runT = 10; for (const o of objs) scene.remove(o.mesh); objs.length = 0; P.lane = P.from = 1; P.t = 1;
-    const mk = (kind, at) => { const truck = kind === "truck", len = truck ? 9 : 4.5, mesh = truck ? truckMesh() : makeCarModel(0xd8dde3, 4.5, 1.85, 1.5); scene.add(mesh); objs.push({ kind, lane: 1, s: at, len, h: truck ? 3.4 : 1.5, mesh, speed: 0, platform: true, jam: true }); };
-    mk("car", P.s + 20); mk("truck", P.s + 26.5); mk("car", P.s + 37.5);
+    addJamVehicle(false, P.s + 20); addJamVehicle(true, P.s + 26.5); addJamVehicle(false, P.s + 37.5);
     nextPat = P.s + 200; nextPasser = 999;
     let maxY = 0, onTruck = 0;
     for (let k = 0; k < 150 && mode === "ride"; k++) {

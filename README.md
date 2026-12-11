@@ -1,7 +1,8 @@
 # Door Zone Dash
 
 A fast three-lane bike game played on six real San Francisco blocks, scanned by lidar
-(Ouster public sample data). Kerbs, parked cars, trees, poles and building fronts are where the scan
+(Ouster public sample data): five in Pacific Heights, then one-way Jackson St in Chinatown. A small label names each
+block as you ride into it. Kerbs, parked cars, trees, poles and building fronts are where the scan
 found them. Traffic, opening doors and obstacles are made up.
 
 ## Play
@@ -12,7 +13,7 @@ found them. Traffic, opening doors and obstacles are made up.
 | Switch lane | ← → (or A D) | swipe left / right |
 | Jump | ↑, W or Space | swipe up or tap |
 | Drop fast | ↓ or S | swipe down |
-| Look: lidar dots / drawn street | V | ⚙ settings |
+| Look: lidar dots (default) / drawn street | V | ⚙ settings |
 | Music on / off | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
 
@@ -32,11 +33,29 @@ The three lanes are all on your side of the road:
   touching the street adds to the combo (ROOF ×2, ×3 …) for bonus coins.
 - **Trucks:** too tall to jump from the street; you can only reach a truck roof from a car roof.
 
+On the one-way Chinatown block there is no oncoming traffic: cars from behind pass down the middle lane, and the
+obstacles move to the left lane.
+
 Clip a car or van side-on while switching lanes and you bounce back into your lane instead of crashing.
 
 When you crash, an instant replay shows the last few seconds in slow motion from the side (any key or tap skips it).
 Then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm). The style points
 are added to your score. Your best score and best crash are kept in the browser.
+
+## Practice
+
+The start card has a **Practice** row. Each one drops you straight into one situation, then the ride goes on as usual.
+Practice scores don't count towards your best.
+
+| | |
+|---|---|
+| Car surf | three cars come up behind you: jump as one reaches you |
+| Roof hops | vans shut both outer lanes: jump onto a jam and hop car, truck, car |
+| Doors | doors swing open along the parked cars |
+| Crash test | all three lanes shut at full speed: pick your crash, watch the replay and the judges |
+
+Test hooks for developers (add to the URL): `#bot` (the game plays itself and logs), `#lanes` (lane geometry stats),
+`#surf`, `#roof`, `#side`, `#keys`, `#rag60card`.
 
 `classic.html` is the earlier, slower game mode (characters and errands).
 
@@ -67,5 +86,6 @@ It's a static site with no build step. It needs internet access for three.js (cd
 
 ## Credit
 
-Streets: Ouster public sample data (Pacific Heights drive, Chinatown colour scan). The game code, models and the 8-bit
+Streets: Ouster public sample data (Pacific Heights drive, Chinatown colour scan). The crossings between blocks
+weren't scanned; in the lidar look they are filled with plain made-up road dots. The game code, models and the 8-bit
 music are original. Nothing behind building fronts was captured or shown.
