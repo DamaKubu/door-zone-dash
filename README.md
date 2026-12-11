@@ -13,34 +13,65 @@ found them. Traffic, opening doors and obstacles are made up.
 | Switch lane | ← → (or A D) | swipe left / right |
 | Jump | ↑, W or Space | swipe up or tap |
 | Drop fast | ↓ or S | swipe down |
-| Look: lidar dots (default) / drawn street | V | ⚙ settings |
+| Look: next lidar layer (see below) | V | ⚙ settings |
 | Music on / off | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
 
 The three lanes are all on your side of the road:
 
 - **Door zone:** beside the parked cars, where doors fly open. Jump them.
-- **Middle:** stopped and slow cars, vans and delivery trucks.
+- **Middle:** traffic that brakes, creeps and pulls away; double-parked cars (angled, hazards on) and delivery
+  vans with their back doors open.
 - **Centre line:** cars from behind overtake here. Watch for "▲ car behind".
+- **Sidewalk** (→ from the door zone, through a gap in the parked cars): a kerb hop out of trouble. Riding on the
+  sidewalk is illegal in San Francisco (Transportation Code 7.2.12), so after 3 s it costs a coin every half second,
+  and the scan's trees, poles, hydrants and bins, plus people on foot, are in the way.
+
+**Doors and people:** a door cracks open and its edge blinks before it swings. Parked cars open the driver's door into
+the door zone; double-parked cars open the passenger door into the door zone or the driver's door into the centre lane.
+People step out and walk to the sidewalk; delivery drivers carry a parcel. Jump them or steer round; passing close
+gives a CLOSE CALL bonus.
 
 **Obstacles:**
 - **Cones and boxes:** smash through them (BOOM) for a few coins and a little speed.
-- **Bins, barriers and vans:** these end the run.
+- **Bins, barriers, cars and vans:** see Crashes below.
 - **Car roofs:** ride on them. You can land on any normal-height car, jumping straight on or switching lanes in mid-air.
 - **Cars from behind:** jump as one comes up behind you and you land on its roof and surf it for 3.5 s: +5 coins, then one
   every half second. The bar at the bottom shows how long the ride lasts; then you hop off and the driver speeds away.
 - **Traffic jams:** sometimes the middle lane jams and you can hop from roof to roof. Every new roof you land on without
   touching the street adds to the combo (ROOF ×2, ×3 …) for bonus coins.
-- **Trucks:** too tall to jump from the street; you can only reach a truck roof from a car roof.
+- **Trucks:** too tall to jump from the street; from a car roof, any jump that reaches the truck gets you onto its roof.
 
 On the one-way Chinatown block there is no oncoming traffic: cars from behind pass down the middle lane, and the
 obstacles move to the left lane.
 
 Clip a car or van side-on while switching lanes and you bounce back into your lane instead of crashing.
 
-When you crash, an instant replay shows the last few seconds in slow motion from the side (any key or tap skips it).
-Then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm). The style points
+**Crashes:** a light crash (a bump at low speed, a door, a person, a tree or bin on the sidewalk) doesn't end
+the run. OUCH: you lose an arm (sling: slower lane changes), then a leg (cast: pedal one-legged, a bit slower and a
+lower jump), then bonk your head (bandage: the view wobbles). You blink for 1.5 s and ghost through things. The next
+crash after three injuries, a head-on into a van, truck or overtaking car, or a car, bin or barrier at 58 km/h or
+more ends the run.
+
+When the run ends, an instant replay shows the last few seconds in slow motion from the side (any key or tap skips it).
+Then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm, injuries you rode on with). The style points
 are added to your score. Your best score and best crash are kept in the browser.
+
+## Looks
+
+V (or ⚙ settings) steps through the lidar layers; a small label names each one. Your choice is kept.
+
+| Look | What you see |
+|---|---|
+| Combined (default) | near-IR photo and reflectivity, shaded by surface direction, tinted by what each point is; sunlit warm, shade cool; reflectors glow, glass and leaves shimmer; passing cars and people left out. Chinatown uses its real colour scan |
+| Reflectivity | how strongly each surface reflects the laser: paint, plates and signs glow |
+| Near-IR photo | the sunlight the sensor saw, in grey |
+| See-through | points with a second return behind them (glass, leaves, wires) light up; orange is only ever seen through something. Chinatown was scanned with single returns, so it has none |
+| Height | colour by metres above the road |
+| What it is | road, sidewalk, buildings and trees, parked cars; red ghosts are cars and people that passed during the scan |
+| Drawn street | the low-poly model built from the scan |
+
+All layers are in the dot data; a shader picks the colouring, so switching is instant.
 
 ## Practice
 
@@ -51,7 +82,8 @@ Practice scores don't count towards your best.
 |---|---|
 | Car surf | three cars come up behind you: jump as one reaches you |
 | Roof hops | vans shut both outer lanes: jump onto a jam and hop car, truck, car |
-| Doors | doors swing open along the parked cars |
+| Doors | doors swing open along the parked cars, then a double-parked car, a delivery van and a driver's door |
+| Kerb hop | all three lanes shut: hop the kerb through a gap in the parked cars and back down |
 | Crash test | all three lanes shut at full speed: pick your crash, watch the replay and the judges |
 
 Test hooks for developers (add to the URL): `#bot` (the game plays itself and logs), `#lanes` (lane geometry stats),
@@ -67,7 +99,9 @@ Test hooks for developers (add to the URL): `#bot` (the game plays itself and lo
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
 | `levels.json` | per block: length, kerb lines, parked cars, scene features |
-| `level0.png` to `level5.png` | each block's 300,000 scan points, packed losslessly into a PNG (int16 position in cm, then colour) |
+| `layers0.png` to `layers5.png` | the dots the game shows: 600,000 points a block (480,000 in Chinatown), 3.4–4.0 MB each, 22.5 MB in all. Packed losslessly into a PNG: int16 position in cm, then one byte per layer (reflectivity, near-IR, see-through, kind/moving/behind flags, surface normal; Chinatown also r, g, b) |
+| `layers.json` | per block: file, point count and the order of the layer bytes |
+| `level0.png` to `level5.png` | the earlier 300,000-point dots, used by classic mode |
 | `paper/room_to_pass.pdf` | *Room to pass a cyclist* (6 pages), the paper on how the streets were measured |
 
 ## Host it

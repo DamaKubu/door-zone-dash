@@ -1,0 +1,99 @@
+{
+ "levels": {
+  "0": {
+   "name": "California St \u00b7 Buchanan\u2013Webster",
+   "file": "layers0.png",
+   "points": 600000,
+   "length": 176.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3673083
+  },
+  "1": {
+   "name": "Sacramento St \u00b7 Laguna\u2013Buchanan",
+   "file": "layers1.png",
+   "points": 600000,
+   "length": 166.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3810375
+  },
+  "2": {
+   "name": "Fillmore St \u00b7 Sacramento\u2013Clay",
+   "file": "layers2.png",
+   "points": 600000,
+   "length": 117.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3877003
+  },
+  "3": {
+   "name": "Sacramento St \u00b7 Octavia\u2013Laguna",
+   "file": "layers3.png",
+   "points": 600000,
+   "length": 167.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3707686
+  },
+  "4": {
+   "name": "Laguna St \u00b7 Sacramento\u2013Clay",
+   "file": "layers4.png",
+   "points": 600000,
+   "length": 122.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3430381
+  },
+  "5": {
+   "name": "Jackson St \u00b7 Chinatown (one-way)",
+   "file": "layers5.png",
+   "points": 480000,
+   "length": 200.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 3981802
+  }
+ },
+ "credit": "Ouster public sample data",
+ "thin_m": 0.065,
+ "voxel_m": 0.05,
+ "nir_full": {
+  "pacific": 700.0,
+  "chinatown": 6000.0
+ },
+ "format": "FORMAT.md"
+}
