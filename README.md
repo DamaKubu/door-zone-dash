@@ -26,11 +26,16 @@ The three lanes are all on your side of the road:
 - **Cones and boxes:** smash through them (BOOM) for a few coins and a little speed.
 - **Bins, barriers and vans:** these end the run.
 - **Car roofs:** ride on them. You can land on any normal-height car, jumping straight on or switching lanes in mid-air.
-- **Cars from behind:** jump as one comes up behind you and you land on its roof and surf it for a few seconds (+5 coins).
-- **Traffic jams:** sometimes the middle lane jams and you can hop from roof to roof.
+- **Cars from behind:** jump as one comes up behind you and you land on its roof and surf it for 3.5 s: +5 coins, then one
+  every half second. The bar at the bottom shows how long the ride lasts; then you hop off and the driver speeds away.
+- **Traffic jams:** sometimes the middle lane jams and you can hop from roof to roof. Every new roof you land on without
+  touching the street adds to the combo (ROOF ×2, ×3 …) for bonus coins.
 - **Trucks:** too tall to jump from the street; you can only reach a truck roof from a car roof.
 
-When you crash, three judges score the crash style (height, airtime, flips, bounces, slide, lost arm). The style points
+Clip a car or van side-on while switching lanes and you bounce back into your lane instead of crashing.
+
+When you crash, an instant replay shows the last few seconds in slow motion from the side (any key or tap skips it).
+Then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm). The style points
 are added to your score. Your best score and best crash are kept in the browser.
 
 `classic.html` is the earlier, slower game mode (characters and errands).
