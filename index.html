@@ -81,6 +81,7 @@ h2 { margin: 0; font-size: 34px; }
 .replay::before { top: 0; }
 .replay::after { bottom: 0; }
 .replay .tag { position: absolute; top: calc(9vh + 12px); left: max(16px, env(safe-area-inset-left, 0px)); font: 800 20px var(--display); color: var(--ink); text-shadow: 0 2px 0 #1a0b03; }
+.replay .tag .hit { margin-left: 10px; font: 700 15px var(--mono); color: var(--ink); }
 .replay .tag span { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #ff3b30; animation: blink 0.8s steps(2) infinite; }
 .replay .skip { position: absolute; bottom: calc(9vh + 12px); left: 50%; transform: translateX(-50%); font: 600 12px var(--mono); color: var(--dim); text-shadow: 0 1px 0 #000; }
 @media (prefers-reduced-motion: reduce) { .replay .tag span { animation: none; } }
@@ -96,6 +97,8 @@ h2 { margin: 0; font-size: 34px; }
 .room small { color: var(--dim); font-weight: 500; }
 .room .sense { color: var(--hot); }
 .room .sense:empty { display: none; }
+.room .doorGap { color: var(--dim); }
+.room .doorGap:empty { display: none; }
 .warn .pressure { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .warn .pressure u { display: block; height: 100%; width: 0; background: #ff8a3d; }
 @media (max-width: 600px) { .room { bottom: calc(env(safe-area-inset-bottom, 0px) + 62px); } }
@@ -134,13 +137,14 @@ h2 { margin: 0; font-size: 34px; }
 <div class="settings" id="settings" role="dialog" aria-label="Settings" hidden>
   <div class="lookrow"><span>Look <small>(V)</small></span><div class="looks" id="looks"></div></div>
   <div class="row"><span>Camera <small>(C)</small></span><div class="seg" id="cams"></div></div>
+  <div class="row"><span>Steering</span><div class="seg" id="steers"></div></div>
   <div class="row"><span>Quality</span><div class="seg" id="quality"></div></div>
   <div class="row"><span>Music</span><div class="seg"><button type="button" id="musicOn">On</button><button type="button" id="musicOff">Off</button></div></div>
   <button type="button" class="close" id="closeSettings">Done</button>
 </div>
 <div class="pop" id="pop"></div>
 <div class="warn" id="warn" hidden><span id="warnText">▲ car behind</span><i class="pressure"><u id="pressureBar"></u></i></div>
-<div class="room" id="room" hidden><span><b id="roomFree"></b> <small id="roomText"></small></span><span class="sense" id="sense"></span><div class="bar"><u id="roomBar"></u><i id="roomNeed"></i></div></div>
+<div class="room" id="room" hidden><span><b id="roomFree"></b> <small id="roomText"></small></span><span class="sense" id="sense"></span><span class="doorGap" id="doorGap"></span><div class="bar"><u id="roomBar"></u><i id="roomNeed"></i></div></div>
 <div class="ride" id="ride" hidden>CAR SURF <i><u id="rideBar"></u></i> +<b id="rideCoins">0</b></div>
 <div class="ride kerbhint" id="kerb" hidden></div>
 <div class="ride walk" id="walk" hidden>SIDEWALK <i><u id="walkBar"></u></i></div>
@@ -148,7 +152,7 @@ h2 { margin: 0; font-size: 34px; }
 <div class="lookpill" id="lookPill"><b id="lookName"></b> · <span id="lookWhat"></span></div>
 <div class="loading" id="loading" hidden>loading lidar dots…</div>
 <div class="replay" id="ouch" hidden><div class="tag"><span></span><b id="ouchText">OUCH</b></div></div>
-<div class="replay" id="replay" hidden><div class="tag"><span></span>REPLAY</div><div class="skip">any key or tap to skip</div></div>
+<div class="replay" id="replay" hidden><div class="tag"><span></span>REPLAY <small class="hit" id="replayHit"></small></div><div class="skip">any key or tap to skip</div></div>
 
 <div class="menu" id="menu">
   <div class="card" id="card">
@@ -562,10 +566,11 @@ function prepare(li) {
   const hinges = level.cars.filter((c) => c.side === "right" && c.s1 - c.s0 < 7 && c.s1 - c.s0 > 3).map((c) => ({ s: c.s1 - 1.6, x: c.inner }));
   // what stands on the right-hand sidewalk in the scan: trees, poles, hydrants and bins (offset in from the kerb)
   const sc = level.scene || {}, walkObs = [];
-  for (const t of sc.trees || []) { if (t.side === "right") { walkObs.push({ kind: "tree", s: t.s, off: t.off, ls: 0.45, lo: 0.45, h: 9 }); } }
-  for (const p of sc.poles || []) { if (p.side === "right") { walkObs.push({ kind: "pole", s: p.s, off: p.off, ls: 0.2, lo: 0.2, h: Math.max(p.h, 0.6) }); } }
+  // where the drawn street put them (shownOff): it moves trees off building fronts and drops poles and bins inside them
+  for (const t of sc.trees || []) { if (t.side === "right") { walkObs.push({ kind: "tree", s: t.s, off: t.shownOff, ls: 0.45, lo: 0.45, h: 9 }); } }
+  for (const p of sc.poles || []) { if (p.side === "right" && p.shownOff !== null) { walkObs.push({ kind: "pole", s: p.s, off: p.shownOff, ls: 0.2, lo: 0.2, h: Math.max(p.h, 0.6) }); } }
   for (const b of sc.boxes || []) {
-    if (b.side === "right") { walkObs.push({ kind: b.h < 1.1 ? "hydrant" : "bin", s: b.s, off: b.off, ls: Math.max(b.ls, 0.3), lo: Math.max(b.lo, 0.3), h: b.h >= 2.1 ? 1.2 : Math.max(b.h, 0.5) }); }
+    if (b.side === "right" && b.shownOff !== null) { walkObs.push({ kind: b.h < 1.1 ? "hydrant" : "bin", s: b.s, off: b.shownOff, ls: Math.max(b.ls, 0.3), lo: Math.max(b.lo, 0.3), h: b.h >= 2.1 ? 1.2 : Math.max(b.h, 0.5) }); }
   }
   const walkOff = sidewalkLine(level, walkObs, kr);
   return (built[li] = { li, level, len, group, pr, cs, hinges, raw, walkObs, walkOff, dots: null, failed: false });
@@ -1185,6 +1190,13 @@ const KERB_LOOK = 25, KERB_OVER = 0.9;   // how far ahead a kerb hop you asked f
 const WALK_OFFS = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0];   // where the sidewalk line may run, in from the kerb
 const WALKER_GAP = [0.5, 1.3], WALKER_GAP_BUSY = 0.6, LEFT_WALK_IN = 1.6, DODGE_CHANCE = 0.5;   // seconds between pedestrians (Chinatown: half that); the far sidewalk's line; how many step aside for you   // the sidewalk: how far in from the kerb you ride, free seconds, then a coin every half second
 const WALK = 1.4, CLOSE_CALL = 1.3;
+const PASSER_CATCH = 0.3, ROOF_TO_ROOF = 0.6;
+const STEERS = [["lanes", "Lanes", "one tap moves one lane"], ["free", "Free", "steer anywhere: hold ← →, or drag / hold a side on a phone"]];
+const FREE_SPEED = 5, FREE_GRIP = 12, FREE_LET_GO = 12, FREE_OVER = 0.3, FREE_EDGE_AHEAD = [0, 2, 4, 6], FREE_EDGE_EASE = 6, KERB_PUSH = 0.25;
+const BIKE_HALF = 0.3, CAR_HALF = 0.9, LEGAL_GAP = 0.91, PASS_MARGIN = 0.3, DOOR_ZONE_W = 1.0, CENTRE_W = 0.45, GAP_SHOW = 1.2, DOOR_GAP_SHOW = 2, DRAG_FULL = 70, DRAG_START = 12, HOLD_STEER = 0.2;   // in the air a car from behind catches you this low; a roof this much lower than the next still gets you onto it
+const _box = new THREE.Box3();
+const HIT_NAMES = { door: "a car door", passer: "a car from behind", squeeze: "a close pass", oncoming: "an oncoming car", slow: "a slow car", car: "a parked car", van: "a van", truck: "a truck", person: "a person", tree: "a tree", pole: "a pole", bin: "a bin", hydrant: "a hydrant", cones: "cones", boxes: "boxes", barrier: "a barrier" };
+const CRASH_LOG = location.hash.startsWith("#bot") || location.hash === "#dev";   // dev only: every crash and bump with its cause in the console
 const INJURIES = [["arm", "lost an arm", "a sling"], ["leg", "broke a leg", "a cast"], ["head", "bonked your head", "a bandage"]];   // light crashes, in this order; one more after these ends the run
 const HARD_ALWAYS = new Set(["van", "truck", "passer", "oncoming"]), HARD_SPEED = 16, HURT_TIME = 1.5;   // these always end the run; so do cars, bins and barriers at 58 km/h and up; seconds of ghosting after a light crash
 const LIVES = 3, RESPAWN_AHEAD = 6, RESPAWN_GHOST = 2;   // hearts per run (practice: one); after a lost heart you start this far ahead, blinking for this long
@@ -1210,7 +1222,7 @@ const PASS_NEED = 4.55, ROOM_BAR_MAX = 7, ROOM_WORDS = ["room to pass", "pass on
 // centre line it clips you). Move into the door zone and it passes safely, but that block's doors get busier. On red any overtake is a
 // close pass: hold the centre line and it waits, then HELD YOUR LANE when the street widens. On green cars pass with 3 ft whatever you do.
 const HOLD_GAP = 6, TAIL_GAP = 2.2, PRESSURE_AMBER = 2.6, PASS_LOOK = 25, PRESSURE_RED = 1.4, HELD_BASE = 2, HELD_MIN = 1.5;   // metres behind you; seconds until it goes anyway; red: seconds before a squeeze if you're not on the centre line
-const CLOSE_PASS_X = 1.25, WIDE_PASS_X = 1.4, IN_AND_OUT_TIME = 2.5, IN_AND_OUT_BONUS = 2, SENSE_MAX = 4;   // how close a close pass comes; how far a green pass swings out; back out of the door zone this soon
+const CLOSE_PASS_X = 1.65, WIDE_PASS_X = 1.6, IN_AND_OUT_TIME = 2.5, IN_AND_OUT_BONUS = 2, SENSE_MAX = 4;   // how close a close pass comes; how far a green pass swings out; back out of the door zone this soon
 const PASSER_EVERY = [1.3, 0.42, 0.38];   // cars from behind come more often where the street is narrow (multiplier on the gap between them)
 const DOOR_ZONE_CHECK = 0.5, DOOR_ZONE_RATE = [0.12, 0.28, 0.28], DOOR_HOT = 1.8, DOOR_AHEAD = [18, 40];   // doors popping up while you ride the door zone: chance per check by class, more the longer you stay
 let passers = [], scenery = [], nextPasser = 0, nextOncoming = 0, nextWalker = 0;
@@ -1223,7 +1235,7 @@ function reset() {
   for (const q of segs) { scene.remove(q.group); if (q.d.dots) { scene.remove(q.d.dots); } if (q.cross) { scene.remove(q.cross); } } segs = []; laneCache.clear(); rawCache.clear(); clipCache.clear(); walkCache.clear();
   while (segs.length < 3) addSeg();
   P = { s: 6, room: [0, 0, 0], lookX: 0, sense: 1, zoneT: 0, hotBlock: -1, inOutT: 0, lane: 0, prevLane: 0, t: 1, ox: 0, x: 0, y: 0, vy: 0, air: false, v: 9, coins: 0, dist: 0, dead: false,
-    jumpBuf: 0, coyote: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, chain: 0, lastRoof: null, headOn: 0, onCar: null, walkT: 0, walkFine: 0, takeoffY: 0, hurts: [], hurtT: 0, wantDown: false, wantUp: false, kerbT: 0, kerbGap: null };
+    jumpBuf: 0, coyote: 0, sv: 0, edgeT: 0, rightLim: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, hitBy: "", chain: 0, lastRoof: null, headOn: 0, onCar: null, walkT: 0, walkFine: 0, takeoffY: 0, hurts: [], hurtT: 0, wantDown: false, wantUp: false, kerbT: 0, kerbGap: null };
   P.x = laneX(0, P.s);
   cam.x = P.x; cam.y = 3.4; cam.lx = P.x; cam.ly = 0.9;
   nextPat = 40; runT = 0; nextPasser = 2; nextOncoming = 1; nextWalker = 0.5;
@@ -1411,6 +1423,7 @@ function addCoin(lane, s, y, speed, car) {
 
 // ---------------------------------------------------------------- input
 const input = { jump: 0, drop: 0, move: 0 };
+const keysHeld = { left: false, right: false };
 function moveLane(d) {
   if (mode !== "ride") return;
   const to = Math.max(SIDEWALK, Math.min(2, P.lane + d));
@@ -1449,8 +1462,8 @@ addEventListener("keydown", (e) => {
   const onButton = e.target.closest && e.target.closest("button");
   if ((mode === "menu" || mode === "over") && !e.repeat && META && !onButton && !($("play") && $("play").disabled) && (mode === "menu" || performance.now() - overAt > 500) && $("settings").hidden && !e.ctrlKey && !e.metaKey && !e.altKey
       && !["KeyM", "KeyV", "KeyC", "Escape", "Tab", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code)) { e.preventDefault(); start(mode === "over" ? practiceName : null); return; }
-  if (["ArrowLeft", "KeyA"].includes(e.code)) { moveLane(+1); e.preventDefault(); }   // lanes count right-to-left
-  if (["ArrowRight", "KeyD"].includes(e.code)) { moveLane(-1); e.preventDefault(); }
+  if (["ArrowLeft", "KeyA"].includes(e.code)) { e.preventDefault(); if (steerMode === "free") { keysHeld.left = true; } else { moveLane(+1); } }   // lanes count right-to-left
+  if (["ArrowRight", "KeyD"].includes(e.code)) { e.preventDefault(); if (steerMode === "free") { keysHeld.right = true; } else { moveLane(-1); } }
   if (["ArrowUp", "KeyW", "Space"].includes(e.code)) { e.preventDefault(); if (mode === "ride") input.jump = 1; }
   if (["ArrowDown", "KeyS"].includes(e.code)) { input.drop = 1; e.preventDefault(); }
   if (e.code === "KeyM") toggleMusic();
@@ -1458,11 +1471,21 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyC") { nextCam(); }
   if (e.code === "Escape") { $("settings").hidden ? openSettings() : closeSettings(); }
 });
+addEventListener("keyup", (e) => {
+  if (["ArrowLeft", "KeyA"].includes(e.code)) { keysHeld.left = false; }
+  if (["ArrowRight", "KeyD"].includes(e.code)) { keysHeld.right = false; }
+});
+addEventListener("blur", () => { keysHeld.left = false; keysHeld.right = false; });
 let touch = null;
-addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("button, a, .settings")) return; touch = { x: e.clientX, y: e.clientY, done: false }; });
+addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest("button, a, .settings")) return; touch = { x: e.clientX, y: e.clientY, done: false, t0: performance.now(), drag: false, steer: 0 }; });
 addEventListener("pointermove", (e) => {
-  if (!touch || touch.done || mode !== "ride") return;
+  if (!touch || mode !== "ride") return;
   const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  if (steerMode === "free" && (touch.drag || (Math.abs(dx) > DRAG_START && Math.abs(dx) > Math.abs(dy)))) {   // free steering: drag sideways, as far as you like
+    touch.drag = true; touch.done = true; touch.steer = Math.max(-1, Math.min(1, dx / DRAG_FULL));
+    return;
+  }
+  if (touch.done) return;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) return;
   touch.done = true;
   if (Math.abs(dx) > Math.abs(dy)) moveLane(dx < 0 ? +1 : -1); else if (dy < 0) input.jump = 1; else input.drop = 1;
@@ -1496,7 +1519,9 @@ function update(dt) {
   P.t = Math.min(1, P.t + dt / (LANE_TIME * (hurt("arm") ? 1.5 : 1)));   // one-handed, lane changes are slower
   const ease = 1 - Math.pow(1 - P.t, 3), prevX = P.x;
   P.surfX += ((P.onCar ? SURF_X : 0) - P.surfX) * smooth(dt, 10);
-  P.x = laneX(P.lane, P.s) + P.ox * (1 - ease) + P.surfX;
+  if (steerMode === "free" && P.lane === SIDEWALK && P.t >= 1 && steerInput() < -0.5 && !P.wantDown) { moveLane(+1); }
+  if (steerMode === "free" && P.lane !== SIDEWALK && P.t >= 1) { steerFree(dt); }
+  else { P.x = laneX(P.lane, P.s) + P.ox * (1 - ease) + P.surfX; P.sv = 0; P.rightLim = P.x; }
   // jump (buffered, with coyote time) and drop
   if (input.jump) { P.jumpBuf = JUMP_BUFFER; }
   if (input.drop && P.air) { P.vy = Math.min(P.vy, DROP_V); }
@@ -1524,24 +1549,26 @@ function update(dt) {
       o.passed = true;
       if (Math.abs(P.x - ox) < CLOSE_CALL && !P.dead) { P.coins += 2; popText("CLOSE CALL  +2"); sfx("coin"); }
     }
-    const overS = P.s > o.s && P.s - 1.2 < o.s + o.len, overX = Math.abs(P.x - ox) < (o.kind === "door" ? 0.85 : o.kind === "person" ? 0.55 : 0.75);
+    const overS = P.s > o.s && P.s - 1.2 < o.s + o.len, overX = Math.abs(P.x - ox) < hitWidth(o);
     if (!overS || !overX) continue;
     if (o.kind === "door" && o.angle < 0.6) continue;
     if (o.kind === "oncoming" && P.air && P.vy <= 0 && P.y >= o.h - 0.3 && P.y < o.h + HEAD_ON_REACH && o !== P.lastRoof) { P.y = o.h; headOnHop(o); continue; }   // touch its roof on the way down: boing
-    const reach = o.platform && (P.y >= o.h - 0.9 || (o.kind === "truck" && P.air && P.y >= TRUCK_REACH && P.takeoffY >= TRUCK_REACH));
+    const fromRoof = P.air && P.takeoffY >= o.h - ROOF_TO_ROOF;   // off one roof onto the next: you make it
+    const reach = o.platform && (P.y >= o.h - 0.9 || fromRoof || (o.kind === "truck" && P.air && P.y >= TRUCK_REACH && P.takeoffY >= TRUCK_REACH));
     if (reach) {   // close enough: you scramble onto the roof (a truck from a car roof: any jump or drop at roof height gets you up)
       if (o.h > support) { support = o.h; supportBy = o; }
       continue;
     }
     if (P.y < o.h - 0.15) {
       if (SMASH.has(o.kind)) { smash(o); continue; }
+      if (o.ghosted) { continue; }   // you were already inside it while seeing stars: let you out the other side
       // already alongside it while switching lanes: you came in from the side, so you bounce back instead of crashing
       const fromSide = P.s - o.s > 0.5;
       if (fromSide && (P.bumpT > 0 || P.t < 1)) {
         if (P.bumpT <= 0) { bounceBack(); }
         continue;
       }
-      if (P.hurtT > 0) { continue; }   // still seeing stars: you ghost through
+      if (P.hurtT > 0) { o.ghosted = true; continue; }   // still seeing stars: you ghost through
       wall = o;
     }
   }
@@ -1553,7 +1580,7 @@ function update(dt) {
   P.onCar = null;
   for (const c of passers) {
     if (c.shrug || c.x === undefined) continue;
-    if (P.s > c.s - 4.5 && P.s - 1.2 < c.s && Math.abs(P.x - c.x) < 1.2 && P.y >= 0.65) {
+    if (P.s > c.s - 4.5 && P.s - 1.2 < c.s && Math.abs(P.x - c.x) < 1.2 && P.y >= roofCatch()) {
       if (1.5 >= support) { support = 1.5; supportBy = c; }
       P.onCar = c;
     }
@@ -1616,7 +1643,9 @@ function update(dt) {
       if (P.lane === c.lane && (c.close || practiceName || oneWayAt(c.s) > 0.5) && !c.closeDone) { warnHot = true; }   // only a car that will really come through your line
       if (!c.honked && P.lane === c.lane) { c.honked = true; sfx("honk"); }
     }
-    if (c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - c.x) < 1.2 && P.y < 0.65 && c !== P.onCar && !c.shrug && !c.close && P.hurtT <= 0) {
+    const underYou = c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - c.x) < 1.2 && P.y < roofCatch();
+    if (underYou && P.hurtT > 0) { c.ghosted = true; }
+    if (underYou && c !== P.onCar && !c.shrug && !c.close && !c.ghosted && P.hurtT <= 0) {
       const fromSide = c.s - (P.s - 1.2) > 1.5;   // it was already beside you when you swerved into it
       if (fromSide && (P.bumpT > 0 || P.t < 1)) {
         if (P.bumpT <= 0) { bounceBack(); }
@@ -1790,16 +1819,32 @@ function heldLane(c) {   // it waited behind you on red and the street has widen
 }
 function senseUp() { P.sense = Math.min(SENSE_MAX, P.sense + 1); }
 function closePass(c) {   // overtaken with no room: it sweeps past beside you; on the centre line it clips you
-  c.closeDone = true; shake = Math.max(shake, 0.25); sfx("honk"); P.sense = 1;
-  if (P.lane === 2 && !P.air && P.onCar === null && P.hurtT <= 0 && !P.dead) { crash({ kind: "squeeze", lane: 2, s: c.s - 4.5, len: 4.5 }); return; }
-  popText("CLOSE PASS", 1400);
+  c.closeDone = true;
+  const gap = passGap(c);
+  if (steerMode === "free" && gap >= LEGAL_GAP) { popText(`${gap.toFixed(1)} m`, 700); return; }   // you made room after all: an ordinary pass
+  shake = Math.max(shake, 0.25); sfx("honk"); P.sense = 1;
+  let clipped = P.lane === 2;
+  if (steerMode === "free") { clipped = gap < 0; }
+  if (clipped && !P.air && P.onCar === null && P.hurtT <= 0 && !P.dead) { crash({ kind: "squeeze", lane: 2, s: c.s - 4.5, len: 4.5 }); return; }
+  popText(`CLOSE PASS  ${Math.max(0, gap).toFixed(1)} m`, 1400);
 }
 function passerX(c) {   // over the centre line a little; close passes hug you, wide ones swing into the other lane; one-way streets: down the middle
   const w = oneWayAt(c.s), lane = (laneX(2, c.s) + SURF_X) * (1 - w) + laneX(1, c.s) * w;
+  if (steerMode === "free" && w < 0.5) { return freePassX(c, lane); }
   if (c.close && !c.closeDone && P.lane !== 2 && Math.abs(c.s - P.s) < 12) { return Math.min(lane, P.x - CLOSE_PASS_X); }
   if (c.close && !c.closeDone) { return lane; }
   if (c.wide && !P.air && P.onCar === null) { return lane - WIDE_PASS_X; }   // jump and it comes straight on: you can still surf it
   return lane;
+}
+function freePassX(c, line) {   // free steering: the driver keeps 3 ft from wherever you are, as far as the street lets it; a close pass squeezes by
+  if (c === P.onCar || P.air) { return line; }
+  const here = passAt(P.s);
+  let far = line;
+  if (here && here.cls === 0) { far = line - WIDE_PASS_X; }   // room to pass: it can use the other lane
+  let x = Math.min(line, P.x - CAR_HALF - BIKE_HALF - LEGAL_GAP - PASS_MARGIN);
+  if (c.close && !c.closeDone) { x = Math.min(line, P.x - CLOSE_PASS_X); }
+  if (x < far) { x = far; }
+  return x;
 }
 function zoneDoors(dt) {   // ride the door zone and doors open ahead of you: more on narrow streets, after a car pushed you in, the longer you stay
   if (P.lane !== 0 || P.air || practiceName) { P.zoneT = 0; return; }
@@ -1818,6 +1863,11 @@ function trackPasses(dt) {   // after a safe pass with you in the door zone: bac
   for (const c of passers) {
     if (c.zonePass && c.s > P.s + 3) { c.zonePass = false; P.inOutT = IN_AND_OUT_TIME; }
     if (c.close && !c.closeDone && c.s > P.s - 1.2 && c.s - 4.5 < P.s + 0.5) { closePass(c); }
+    if (steerMode === "free" && !c.close && !c.gapShown && c.s > P.s && c.s - 4.5 < P.s && !P.air) {
+      c.gapShown = true;
+      const gap = passGap(c);
+      if (gap < GAP_SHOW) { popText(`${gap.toFixed(1)} m`, 700); }
+    }
   }
   if (P.inOutT > 0) {
     if (P.lane >= 1) { P.inOutT = 0; const pts = IN_AND_OUT_BONUS * P.sense; P.coins += pts; popText(`IN AND OUT  +${pts}`, 1200); senseUp(); }
@@ -1831,6 +1881,10 @@ function updateRoom(dt) {   // the meter: scanned free width where you are again
   if ($("room").hidden) { $("room").hidden = false; $("roomNeed").style.left = (100 * PASS_NEED / ROOM_BAR_MAX) + "%"; }
   setText("roomFree", here.free.toFixed(1) + " m");
   setText("roomText", ROOM_WORDS[here.cls]);
+  let doorGap = "";
+  const fromDoors = hardLine(P.s) - P.x - BIKE_HALF;
+  if (P.lane >= 0 && fromDoors < DOOR_GAP_SHOW && parkedCarAt(P.s - 1, P.s + 1)) { doorGap = `you: ${Math.max(0, fromDoors).toFixed(1)} m from the doors`; }
+  setText("doorGap", doorGap);
   $("roomBar").style.width = Math.min(100, 100 * here.free / ROOM_BAR_MAX).toFixed(0) + "%";
   $("room").className = "room " + ROOM_CLASS[here.cls];
 }
@@ -2036,7 +2090,10 @@ function povCamera(dt, s, x, y) {   // the rider's eyes: bob with the pedals, le
   cam.x = x; cam.lx = x;
   camera.position.set(x + sway, eyeY, -(s - POV_BACK));
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake; shake = Math.max(0, shake - dt * 2); }
-  const toward = P.t < 1 ? (laneX(P.lane, s + 12) - x) * POV_LOOK_LANE : 0, up = P.air ? Math.max(-1, Math.min(1.5, P.vy * POV_LOOK_UP)) : 0;
+  let toward = 0;
+  if (P.t < 1) { toward = (laneX(P.lane, s + 12) - x) * POV_LOOK_LANE; }
+  if (steerMode === "free") { toward = P.sv * 0.5; }
+  const up = P.air ? Math.max(-1, Math.min(1.5, P.vy * POV_LOOK_UP)) : 0;
   P.lookX += (toward - P.lookX) * smooth(dt, 8);
   camera.lookAt(x + P.lookX, y + POV_HEIGHT - 2.2 + up, -(s + 12));
   camera.rotateZ(P.lean * POV_ROLL);
@@ -2123,6 +2180,8 @@ function makeFirstPerson() {
 }
 const fp = makeFirstPerson();
 let camMode = CAMS.some((c) => c[0] === store.get("dash-cam", "")) ? store.get("dash-cam", "") : "behind";
+let steerMode = STEERS.some((c) => c[0] === store.get("dash-steer", "")) ? store.get("dash-steer", "") : "lanes";
+function setSteer(v) { steerMode = v; store.set("dash-steer", v); keysHeld.left = false; keysHeld.right = false; paintSettings(); }
 function setCam(v) {
   camMode = v; store.set("dash-cam", v); paintSettings();
   const entry = CAMS.find((c) => c[0] === v);
@@ -2252,6 +2311,58 @@ function lightCrash(o) {   // most bumps cost a limb, not the run; head-on into 
   return true;
 }
 let ouchTimer = 0;
+function roofCatch() {   // how high you must be for a car from behind to scoop you onto its roof: lower in the air
+  if (P.air) { return PASSER_CATCH; }
+  return 0.65;
+}
+function hitWidth(o) {   // how close across the road counts as hitting it: lanes keep the old forgiving widths; free steering uses the model's own width
+  if (o.kind === "door") { return 0.85; }
+  if (o.kind === "person") { return 0.55; }
+  if (steerMode !== "free") { return 0.75; }
+  if (o.half === undefined) { _box.setFromObject(o.mesh); o.half = (_box.max.x - _box.min.x) / 2; }
+  return o.half + BIKE_HALF - 0.1;
+}
+function steerFree(dt) {   // free steering: hold a side and the bike drifts across, anywhere from the parked cars' edge to the centre line
+  const want = steerInput();
+  let rate = FREE_GRIP;
+  if (want === 0) { rate = FREE_LET_GO; }
+  P.sv += (want * FREE_SPEED * (hurt("arm") ? 0.7 : 1) - P.sv) * smooth(dt, rate);
+  let edge = 99;
+  for (const d of FREE_EDGE_AHEAD) { edge = Math.min(edge, hardLine(P.s + d), kerbRightAt(P.s + d)); }   // a parked car coming up nudges you in early
+  if (P.rightLim === 0) { P.rightLim = edge - BIKE_HALF - 0.15; }
+  P.rightLim += (edge - BIKE_HALF - 0.15 - P.rightLim) * smooth(dt, FREE_EDGE_EASE);
+  const left = laneX(2, P.s) - FREE_OVER;
+  let x = P.x + P.sv * dt;
+  if (x > P.rightLim) {
+    x = P.rightLim; P.sv = Math.min(P.sv, 0);
+    if (want > 0) { P.edgeT += dt; } else { P.edgeT = 0; }
+  }
+  else { P.edgeT = 0; }
+  if (x < left) { x = left; P.sv = Math.max(P.sv, 0); }
+  P.x = x;
+  let lane = 1;
+  if (hardLine(P.s) - (P.x + BIKE_HALF) < DOOR_ZONE_W) { lane = 0; }
+  if (P.x < laneX(2, P.s) + CENTRE_W) { lane = 2; }
+  P.lane = lane; P.prevLane = lane; P.t = 1; P.ox = 0;
+  if (P.edgeT > KERB_PUSH) { P.edgeT = 0; moveLane(-1); }   // keep pushing right: up the kerb, the same way as in lanes
+}
+function steerInput() {   // -1 left … 1 right: held keys, a drag on the screen, or a finger held on one side
+  let v = 0;
+  if (keysHeld.right) { v += 1; }
+  if (keysHeld.left) { v -= 1; }
+  if (touch !== null && steerMode === "free" && mode === "ride") {
+    if (touch.drag) { v = touch.steer; }
+    else if (performance.now() - touch.t0 > HOLD_STEER * 1000) { touch.done = true; v = touch.x < innerWidth / 2 ? -1 : 1; }
+  }
+  return v;
+}
+function passGap(c) { return Math.abs(c.x - P.x) - CAR_HALF - BIKE_HALF; }   // the side-to-side gap between you and a car beside you
+function hitName(kind) { return "hit: " + (HIT_NAMES[kind] || kind); }
+function logCrash(o) {
+  let shown = "no mesh";
+  if (o.mesh) { shown = o.mesh.visible && o.mesh.parent !== null ? "visible" : "HIDDEN"; }
+  console.log(`BOT crash ${o.kind} light=${lightCrash(o)} ${shown} lane=${o.lane} P.lane=${P.lane} y=${P.y.toFixed(2)} air=${P.air} os=${o.s.toFixed(1)} ps=${P.s.toFixed(1)} px=${P.x.toFixed(2)} hurtT=${P.hurtT.toFixed(2)}`);
+}
 function ouch(o) {
   const injury = INJURIES[P.hurts.length];
   P.hurts.push(injury[0]); rider.userData[injury[0]].visible = true;
@@ -2261,15 +2372,16 @@ function ouch(o) {
   sfx("bonk"); sfx("snap");
   try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
   const w = sprite(pick(WORDS[o.kind] || ["OUCH!"]), "#ffd23f"); w.position.set(P.x, 2.6, -(P.s + 1)); scene.add(w); fx.push({ m: w, word: true, t: 0, life: 0.9 });
-  $("ouchText").textContent = "OUCH · " + injury[1]; $("ouch").hidden = false;
+  $("ouchText").textContent = "OUCH · " + injury[1] + " · " + hitName(o.kind); $("ouch").hidden = false;
   clearTimeout(ouchTimer); ouchTimer = setTimeout(() => { $("ouch").hidden = true; }, 1300);
   $("hHurt").textContent = "patched up: " + P.hurts.map((k) => INJURIES.find((i) => i[0] === k)[2]).join(", ");
   $("hHurt").hidden = false;
 }
 function crash(o) {
   if (P.dead) return;
+  P.hitBy = o.kind;
+  if (CRASH_LOG) { logCrash(o); }
   if (lightCrash(o)) { ouch(o); return; }
-  if (location.hash.startsWith("#bot")) console.log(`BOT crash ${o.kind} lane=${o.lane} P.lane=${P.lane} y=${P.y.toFixed(2)} os=${o.s.toFixed(1)} ps=${P.s.toFixed(1)} px=${P.x.toFixed(2)}`);
   hideBlock(); clearTimeout(ouchTimer); $("ouch").hidden = true;
   run.lives = Math.max(0, run.lives - 1); paintLives();
   P.dead = true; mode = "crash"; rec.crashT = rec.t; slow = 1.1; $("warn").hidden = true; $("ride").hidden = true; $("walk").hidden = true; $("kerb").hidden = true; shake = 0.18; sfx("crash");
@@ -2355,7 +2467,7 @@ function startReplay() {
   replay = { t: t0, t0, end: t1, i: 0, all, boomed: false, cam: null, look: null };
   mode = "replay";
   for (const id of ["hCoins", "hScore", "hSpeed", "hLives", "warn", "ride", "walk", "kerb", "hHurt", "ouch", "room"]) $(id).hidden = true;
-  $("replay").hidden = false;
+  $("replay").hidden = false; $("replayHit").textContent = hitName(P.hitBy);
   showReplayFrame(0);
 }
 function updateReplay(dt) {
@@ -2594,6 +2706,7 @@ function paintSettings() {
   for (const btn of $("looks").children) { btn.classList.toggle("on", btn.dataset.look === look); }
   $("musicOn").classList.toggle("on", music.on); $("musicOff").classList.toggle("on", !music.on);
   for (const btn of $("cams").children) { btn.classList.toggle("on", btn.dataset.cam === camMode); }
+  for (const btn of $("steers").children) { btn.classList.toggle("on", btn.dataset.steer === steerMode); }
   for (const btn of $("quality").children) { btn.classList.toggle("on", btn.dataset.quality === quality); }
 }
 function openSettings() { $("settings").hidden = false; if (mode === "ride") { pausedBy = "settings"; mode = "paused"; } paintSettings(); }
@@ -2614,6 +2727,11 @@ for (const [key, name] of CAMS) {
   const btn = document.createElement("button"); btn.type = "button"; btn.textContent = name; btn.dataset.cam = key;
   btn.onclick = () => setCam(key);
   $("cams").append(btn);
+}
+for (const [key, name, about] of STEERS) {
+  const btn = document.createElement("button"); btn.type = "button"; btn.textContent = name; btn.dataset.steer = key; btn.title = about;
+  btn.onclick = () => setSteer(key);
+  $("steers").append(btn);
 }
 $("musicOn").onclick = () => setMusic(true); $("musicOff").onclick = () => setMusic(false);
 paintSettings();

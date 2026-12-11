@@ -405,6 +405,7 @@
       var b = B('plain', t.s), fd = faceDist(t.side, t.s), base = dist > kc ? 0.15 : 0;
       var td = Math.min(dist, Math.max(fd - 0.5, kc + 0.3));
       if (td < dist - 0.01) warn.treesMovedOffBuilding++;
+      t.shownOff = td - kc; // where the trunk is drawn, for the game's sidewalk collisions
       var vr = Math.max((t.hi - t.lo) / 2, 0.6 * t.r), cy = t.lo + vr, trunkH = Math.max(cy - base, 0.5);
       cylV(b, sg * td, base, -t.s, 0.13, trunkH, col(0x6b4a30));
       b.geo(tpl().cyl8, mat(sg * td, base + 0.1, -t.s, 0.2, 0.2, 0.2), col(0x6b4a30)); // root flare
@@ -420,7 +421,8 @@
     var poleC = col(0x3b3f45), armC = col(0x4a4f55), lampC = col(0xf3edc8);
     poles.forEach(function (p) {
       var sg = sgn(p.side), kc = kerb(p.side, p.s), dist = kc + p.off, fd = faceDist(p.side, p.s);
-      if (dist > fd - 0.12) { warn.objectsSkippedInsideBuilding++; return; }
+      if (dist > fd - 0.12) { warn.objectsSkippedInsideBuilding++; p.shownOff = null; return; }
+      p.shownOff = p.off;
       var b = B('plain', p.s), base = dist > kc ? 0.15 : 0, x = sg * dist, z = -p.s, top = Math.max(p.h, 0.6);
       cylV(b, x, base, z, 0.05, top, poleC);
       if (p.h > 4) {
@@ -438,8 +440,9 @@
     var binCols = [col(0x35523f), col(0x4b5058), col(0x2e4a3a), col(0x5a6068)], hydC = col(0xc8312b), hydTop = col(0xe5504a);
     boxes.forEach(function (bx, i) {
       var sg = sgn(bx.side), kc = kerb(bx.side, bx.s), dist = kc + bx.off, fd = faceDist(bx.side, bx.s);
-      if (dist - bx.lo / 2 > fd - 0.05) { warn.objectsSkippedInsideBuilding++; return; }
+      if (dist - bx.lo / 2 > fd - 0.05) { warn.objectsSkippedInsideBuilding++; bx.shownOff = null; return; }
       if (dist + bx.lo / 2 > fd - 0.05) { dist = fd - 0.05 - bx.lo / 2; warn.objectsClamped++; }
+      bx.shownOff = dist - kc;
       var b = B('plain', bx.s), base = dist > kc ? 0.15 : 0, x = sg * dist, z = -bx.s;
       if (bx.h >= 2.1) bx = { ls: bx.ls, lo: bx.lo, h: 1.2 }; // 2.2 m is the scan crop ceiling, not a real height
       if (bx.h < 1.1) {

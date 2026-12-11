@@ -55,10 +55,19 @@ a stop.
 | Music on / off (plays from your first tap or key: calm on the menu, the full groove while riding) | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
 | Quality: Auto (low on phones, steps down if a ride stays under 50 fps), High, Low | | ⚙ settings |
+| Steering: Lanes (default, one tap per lane) or Free (hold ← → / A D to drift anywhere from the parked cars to the centre line) | | ⚙ settings; in Free drag sideways or hold a side of the screen |
 
 POV has its own bars, gloves and front wheel, a wide view that opens up with speed, head bob with the pedals, a
 look into the lane you move to, a look up in jumps and a dip on landing. A small mirror on the bar shows the car
 behind (amber ring: one is coming, red: it is pressing you). With a slung arm one hand is off the bar.
+
+In Free steering the lane is wherever you are: within 1 m of the parked cars is the door zone, next to the line is
+the centre. Drivers keep 3 ft (0.91 m) from where you actually ride when the street lets them; a pass under 1.2 m
+shows its gap ("0.8 m"), a close pass shows how close it was, and it clips you only if it really overlaps you. The
+meter adds how far you are from the doors when parked cars are beside you. Lanes stays the default: in bot rides
+Free gives the same decisions per block but more crashes, because getting out of the way of a van takes longer.
+
+A bump says what hit you ("OUCH · lost an arm · hit: a car door"), and so does the crash replay.
 
 The three lanes are all on your side of the road:
 
