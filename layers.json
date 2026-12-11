@@ -86,6 +86,258 @@
     "b"
    ],
    "bytes": 3981802
+  },
+  "6": {
+   "name": "California St \u00b7 Laguna\u2013Buchanan",
+   "file": "layers6.png",
+   "points": 600000,
+   "length": 102.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3631802
+  },
+  "7": {
+   "name": "California St \u00b7 Webster\u2013Orben Pl",
+   "file": "layers7.png",
+   "points": 600000,
+   "length": 103.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3506789
+  },
+  "8": {
+   "name": "California St \u00b7 Orben Pl\u2013Fillmore",
+   "file": "layers8.png",
+   "points": 600000,
+   "length": 93.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3676379
+  },
+  "9": {
+   "name": "Laguna St \u00b7 Clay\u2013Washington",
+   "file": "layers9.png",
+   "points": 600000,
+   "length": 117.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3546269
+  },
+  "10": {
+   "name": "Webster St \u00b7 Clay\u2013Washington",
+   "file": "layers10.png",
+   "points": 600000,
+   "length": 121.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3748312
+  },
+  "11": {
+   "name": "Sacramento St \u00b7 Gough\u2013Octavia",
+   "file": "layers11.png",
+   "points": 600000,
+   "length": 166.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3754555
+  },
+  "12": {
+   "name": "Fillmore St \u00b7 Clay\u2013Washington",
+   "file": "layers12.png",
+   "points": 600000,
+   "length": 120.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3861578
+  },
+  "13": {
+   "name": "Fillmore St \u00b7 California\u2013Sacramento",
+   "file": "layers13.png",
+   "points": 600000,
+   "length": 122.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3893852
+  },
+  "14": {
+   "name": "Jackson St \u00b7 Octavia\u2013Laguna",
+   "file": "layers14.png",
+   "points": 600000,
+   "length": 175.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3968923
+  },
+  "15": {
+   "name": "Gough St \u00b7 Sacramento\u2013Clay",
+   "file": "layers15.png",
+   "points": 600000,
+   "length": 114.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3769597
+  },
+  "16": {
+   "name": "Buchanan St \u00b7 Sacramento\u2013Clay",
+   "file": "layers16.png",
+   "points": 600000,
+   "length": 116.25,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3467754
+  },
+  "17": {
+   "name": "Laguna St \u00b7 California\u2013Sacramento",
+   "file": "layers17.png",
+   "points": 600000,
+   "length": 115.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3601559
+  },
+  "18": {
+   "name": "Gough St \u00b7 Clay\u2013Washington",
+   "file": "layers18.png",
+   "points": 600000,
+   "length": 123.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3744077
+  },
+  "19": {
+   "name": "Washington St \u00b7 Webster\u2013Fillmore",
+   "file": "layers19.png",
+   "points": 600000,
+   "length": 175.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3965602
+  },
+  "20": {
+   "name": "Buchanan St \u00b7 Washington\u2013Jackson",
+   "file": "layers20.png",
+   "points": 600000,
+   "length": 124.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3776639
+  },
+  "21": {
+   "name": "Washington St \u00b7 Gough\u2013Octavia",
+   "file": "layers21.png",
+   "points": 600000,
+   "length": 163.75,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3829411
+  },
+  "22": {
+   "name": "Washington St \u00b7 Octavia\u2013Laguna",
+   "file": "layers22.png",
+   "points": 600000,
+   "length": 166.5,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3696197
+  },
+  "23": {
+   "name": "Washington St \u00b7 Buchanan\u2013Webster",
+   "file": "layers23.png",
+   "points": 600000,
+   "length": 168.5,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal"
+   ],
+   "bytes": 3831225
   }
  },
  "credit": "Ouster public sample data",

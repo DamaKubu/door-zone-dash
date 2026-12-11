@@ -1,8 +1,10 @@
 # Door Zone Dash
 
-A fast three-lane bike game played on six real San Francisco blocks, scanned by lidar
-(Ouster public sample data): five in Pacific Heights, then one-way Jackson St in Chinatown. A small label names each
-block as you ride into it. Kerbs, parked cars, trees, poles and building fronts are where the scan
+A fast three-lane bike game played on 24 real San Francisco blocks, scanned by lidar
+(Ouster public sample data): 23 in Pacific Heights (California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough,
+Buchanan and Washington St) and one-way Jackson St in Chinatown. The ride starts on the familiar opening blocks, mixes
+in the others (easier ones first, never the same street twice in a row), reaches Chinatown about a kilometre in, and
+goes round again after the last one. A small label names each block as you ride into it. Kerbs, parked cars, trees, poles and building fronts are where the scan
 found them. Traffic, opening doors and obstacles are made up.
 
 ## Play
@@ -108,10 +110,11 @@ Test hooks for developers (add to the URL): `#bot` (the game plays itself and lo
 | `index.html` | the game (Door Zone Dash) |
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
-| `levels.json` | per block: length, kerb lines, parked cars, scene features |
-| `layers0.png` to `layers5.png` | the dots the game shows: 600,000 points a block (480,000 in Chinatown), 3.4–4.0 MB each, 22.5 MB in all. Packed losslessly into a PNG: int16 position in cm, then one byte per layer (reflectivity, near-IR, see-through, kind/moving/behind flags, surface normal; Chinatown also r, g, b) |
+| `levels.json` | blocks 0–5 (the first six): length, kerb lines, parked cars, scene features. Classic mode reads only this file |
+| `levels_more.json` | the same for blocks 6–23, the other Pacific Heights blocks |
+| `layers0.png` to `layers23.png` | the dots the game shows: 600,000 points a block (480,000 in Chinatown), 3.4–4.0 MB each, 90 MB in all. The game only fetches the block you're on and the next two, and lets go of blocks behind you, so a ride downloads as it goes (the first block shows in a few seconds). Packed losslessly into a PNG: int16 position in cm, then one byte per layer (reflectivity, near-IR, see-through, kind/moving/behind flags, surface normal; Chinatown also r, g, b) |
 | `layers.json` | per block: file, point count and the order of the layer bytes |
-| `level0.png` to `level5.png` | the earlier 300,000-point dots, used by classic mode |
+| `level0.png` to `level5.png` | the earlier 300,000-point dots, used by classic mode (which keeps the first six blocks) |
 | `paper/room_to_pass.pdf` | *Room to pass a cyclist* (6 pages), the paper on how the streets were measured |
 
 ## Host it

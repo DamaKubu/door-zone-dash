@@ -133,7 +133,7 @@ h2 { margin: 0; font-size: 34px; }
 <div class="menu" id="menu">
   <div class="card" id="card">
     <h1>Door Zone <span>Dash</span></h1>
-    <p>Six real San Francisco blocks, scanned by lidar. Dodge the doors, hop the car roofs, surf the cars that pass you. It only gets faster.</p>
+    <p>24 real San Francisco blocks, scanned by lidar. Dodge the doors, hop the car roofs, surf the cars that pass you. It only gets faster.</p>
     <div class="keys"><b>← →</b> lane · <b>↑ / Space</b> jump · <b>↓</b> drop · <b>V</b> look · <b>M</b> music<br>Phone: swipe left, right, up, down</div>
     <button class="go" id="play" type="button">Ride</button>
     <div class="practice" id="practice"></div>
@@ -303,16 +303,20 @@ async function loadDots(li) {
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
   const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0);
   const px = cx.getImageData(0, 0, img.width, img.height).data, bytes = new Uint8Array((6 + planes.length) * n);
+  img.close();
+  await breather();
   for (let k = 0, j = 0; j < bytes.length; k += 4) {
     bytes[j++] = px[k];
     if (j < bytes.length) { bytes[j++] = px[k + 1]; }
     if (j < bytes.length) { bytes[j++] = px[k + 2]; }
+    if (k % DECODE_SLICE === 0 && k > 0) { await breather(); }
   }
   const cm = new Int16Array(bytes.buffer, 0, 3 * n);
   const plane = (name) => (planes.includes(name) ? new Uint8Array(bytes.buffer, (6 + planes.indexOf(name)) * n, n) : null);
   const refl = plane("refl"), nir = plane("nir"), through = plane("through"), flags = plane("flags"), normal = plane("normal"), r = plane("r"), g = plane("g"), b = plane("b");
   const pos = new Float32Array(3 * n), aL = new Uint8Array(4 * n), aF = new Uint8Array(4 * n);
   for (let k = 0; k < n; k++) {
+    if (k % DECODE_SLICE === 0 && k > 0) { await breather(); }
     pos[3 * k] = -cm[n + k] / 100; pos[3 * k + 1] = cm[2 * n + k] / 100; pos[3 * k + 2] = -cm[k] / 100;
     aL[4 * k] = refl[k]; aL[4 * k + 1] = nir[k]; aL[4 * k + 2] = through[k]; aL[4 * k + 3] = normal[k];
     aF[4 * k] = flags[k];
@@ -321,6 +325,7 @@ async function loadDots(li) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("aL", new THREE.BufferAttribute(aL, 4)); geo.setAttribute("aF", new THREE.BufferAttribute(aF, 4));
+  for (const name of ["position", "aL", "aF"]) { geo.attributes[name].onUpload(freeArray); }   // once on the GPU, the copy in memory can go
   const pts = new THREE.Points(geo, r ? dotMatRGB : dotMat); pts.frustumCulled = false;
   const blk = prepare(li); blk.dots = pts;
   for (const q of segs) {
@@ -328,10 +333,64 @@ async function loadDots(li) {
   }
   applyLook();
 }
-async function loadAllDots() {
-  for (const li of ORDER) {
-    try { await loadDots(li); } catch (e) { console.warn("dots for block " + li + " didn't load"); }
+function freeArray() { this.array = null; }
+function dropMesh(m) {   // off the street for good: free its GPU buffers too (they come back by themselves if it's ever drawn again)
+  scene.remove(m);
+  m.traverse((x) => {
+    if (x.geometry) { x.geometry.dispose(); }
+  });
+}
+function breather() { return new Promise((r) => setTimeout(r, 0)); }
+let dotsBusy = false, dotsLoading = -1, dotsTickT = 0, dotsRate = 4e6;   // bytes a second the last block came in at (download and unpack)
+function dotsWanted() {   // the block you're on, the ones ahead of it on the street, then the next ones after those
+  const want = [], here = P ? blockAt(P.s) : null;
+  if (here && (here.d.dots || P.s < here.S + here.len / 2)) { want.push(here.d.li); }   // past halfway without dots: better to get the next one ready
+  for (const q of segs) {
+    if (!want.includes(q.d.li) && (!here || q.S > here.S)) { want.push(q.d.li); }
   }
+  const lastK = segs.length ? segs[segs.length - 1].k : 0;
+  for (let k = 1; k <= DOTS_AHEAD; k++) {
+    const li = ORDER[(lastK + k) % ORDER.length];
+    if (!want.includes(li)) { want.push(li); }
+  }
+  return want;
+}
+async function tendDots() {   // one block at a time: fetch what's coming, let go of what's well behind
+  if (!META) { return; }
+  const want = dotsWanted();   // blocks behind you that still have their dots keep them (the replay uses them) but aren't fetched again
+  for (const key of Object.keys(built)) {
+    const d = built[key];
+    if (!want.includes(d.li) && !segs.some((q) => q.d === d) && d.li !== dotsLoading) {
+      if (d.dots) { scene.remove(d.dots); d.dots.geometry.dispose(); }
+      dropMesh(d.group);
+      delete built[key];   // built again if the ride comes round to it
+    }
+  }
+  if (dotsBusy) { return; }
+  dotsBusy = true;
+  const missing = want.filter((li) => !prepare(li).dots && !prepare(li).failed);
+  let next = missing.find((li) => secondsTo(li) > LAYERS.levels[String(li)].bytes / dotsRate);   // on a slow line, skip a block that can't arrive in time
+  if (next === undefined) { next = missing[missing.length - 1]; }
+  if (next !== undefined) {
+    const t0 = performance.now();
+    dotsLoading = next;
+    try { await loadDots(next); } catch (e) { prepare(next).failed = true; console.warn("dots for block " + next + " didn't load"); }
+    dotsRate = LAYERS.levels[String(next)].bytes / Math.max(0.05, (performance.now() - t0) / 1000);
+  }
+  dotsBusy = false; dotsLoading = -1;
+}
+function secondsTo(li) {   // riding time until a block starts (0 if you're on it)
+  if (!P || mode !== "ride") { return 999; }
+  let S = null;
+  for (const q of segs) {
+    if (q.d.li === li) { S = q.S; }
+  }
+  if (S === null) {
+    const lastQ = segs[segs.length - 1];
+    S = lastQ.S + lastQ.len + GAP;
+    for (let k = lastQ.k + 1; ORDER[k % ORDER.length] !== li && k < lastQ.k + 1 + DOTS_AHEAD; k++) { S += META.levels[ORDER[k % ORDER.length]].length + GAP; }
+  }
+  return Math.max(0, S - P.s) / Math.max(1, P.v);
 }
 const NIGHT = new THREE.Color(0x07090d);
 function applyLook() {
@@ -374,7 +433,10 @@ const mat = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0
 const glow = (c, k) => mat(c, new THREE.Color(c).multiplyScalar(k || 0.45));   // obstacles light themselves a little: easy to spot
 
 // ---------------------------------------------------------------- the street: measured blocks stitched end to end
-const ORDER = [0, 1, 2, 3, 4, 5], GAP = 14;   // five two-way Pacific Heights blocks, then one-way Chinatown; a 14 m crossing between them
+// the ride: the familiar opening, then the newer Pacific Heights blocks mixed in (never the same street twice in a row,
+// easier blocks first), Chinatown as the highlight around a kilometre in; then round again. A 14 m crossing between blocks
+const ORDER = [0, 1, 2, 6, 9, 3, 10, 5, 7, 4, 12, 8, 14, 15, 11, 16, 13, 19, 17, 21, 18, 22, 20, 23], GAP = 14;
+const DOTS_AHEAD = 2, DOTS_TICK = 0.4, DECODE_SLICE = 60000;   // blocks of dots loaded ahead of the street; seconds between checks; points decoded between breathers
 let META = null, LAYERS = null, segs = [];
 const built = {};   // per level: street group (built once) and smoothed lane data
 function prepare(li) {
@@ -406,7 +468,7 @@ function prepare(li) {
     if (b.side === "right") { walkObs.push({ kind: b.h < 1.1 ? "hydrant" : "bin", s: b.s, off: b.off, ls: Math.max(b.ls, 0.3), lo: Math.max(b.lo, 0.3), h: b.h >= 2.1 ? 1.2 : Math.max(b.h, 0.5) }); }
   }
   const walkOff = sidewalkLine(level, walkObs, kr);
-  return (built[li] = { level, len, group, pr, cs, hinges, raw, walkObs, walkOff });
+  return (built[li] = { li, level, len, group, pr, cs, hinges, raw, walkObs, walkOff, dots: null, failed: false });
 }
 function sidewalkLine(level, obs, kr) {   // the line you ride on the right sidewalk, as an offset in from the smoothed kerb every half metre:
   // the cheapest path that keeps clear of the trees, poles, hydrants and bins and half a metre off the buildings, and only drifts sideways gently
@@ -1123,7 +1185,7 @@ function update(dt) {
       return crash({ kind: "passer", lane: c.lane, s: c.s - 4.5, len: 4.5 });
     }
   }
-  passers = passers.filter((c) => { if (c.s > P.s + 160) { scene.remove(c.mesh); return false; } return true; });
+  passers = passers.filter((c) => { if (c.s > P.s + 160) { dropMesh(c.mesh); return false; } return true; });
   const surfing = !!P.onCar && !P.onCar.shrug;
   if ($("ride").hidden === surfing) { $("ride").hidden = !surfing; }
   if ($("warn").hidden === warn) { $("warn").hidden = !warn; }
@@ -1142,14 +1204,14 @@ function update(dt) {
   }
   updateSidewalk(dt);
   for (const o of scenery) { o.s -= o.v * dt; o.mesh.position.set(oncomingX(o.s), 0, -(o.s + 2.25)); }
-  scenery = scenery.filter((o) => { if (o.s < P.s - 20) { scene.remove(o.mesh); return false; } return true; });
+  scenery = scenery.filter((o) => { if (o.s < P.s - 20) { dropMesh(o.mesh); return false; } return true; });
   // new rows ahead; clean up behind
   const gap = 20 - 11 * ramp(110);
   while (nextPat < P.s + 120) {
     if (runT > 8 && Math.random() < 0.14 && oneWayAt(nextPat) === 0 && oneWayAt(nextPat + 50) === 0) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
     else { spawnRow(nextPat); nextPat += gap * (0.85 + Math.random() * 0.3); }
   }
-  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8)) { scene.remove(o.mesh); return false; } return true; });
+  objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8)) { dropMesh(o.mesh); return false; } return true; });
   coins = coins.filter((c) => { if (c.got || c.s < P.s - BEHIND_KEEP) { scene.remove(c.mesh); return false; } return true; });
   poseRider(dt, prevX);
   // HUD
@@ -1166,7 +1228,7 @@ let whereTimer = 0;
 function showBlock(q) {   // a small label as you ride into each scanned block
   const parts = q.d.level.name.split(" · ");
   $("whereStreet").textContent = parts[0]; $("whereBetween").textContent = parts[1] || "";
-  $("whereN").textContent = `block ${ORDER.indexOf(META.levels.indexOf(q.d.level)) + 1} of ${ORDER.length}`;
+  $("whereN").textContent = `block ${q.k + 1}`;
   $("where").classList.add("show");
   clearTimeout(whereTimer); whereTimer = setTimeout(() => $("where").classList.remove("show"), 2800);
 }
@@ -1920,21 +1982,24 @@ function frame(now) {
     if (P) updateCamera(dt);
   }
   paintLoading();
+  dotsTickT += dt;
+  if (dotsTickT > DOTS_TICK) { dotsTickT = 0; tendDots(); }
   updateDotScale(); updateAuto(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 (async function boot() {
   try {
-    META = await (await fetch("levels.json")).json();
+    META = await (await fetch("levels.json")).json();   // the first six blocks (classic mode reads only this file)
+    const more = await (await fetch("levels_more.json")).json();   // the other Pacific Heights blocks, numbered on from 6
+    META.levels = META.levels.concat(more.levels);
     LAYERS = await (await fetch("layers.json")).json();
   }
   catch (e) { $("card").insertAdjacentHTML("beforeend", "<p>Couldn't load the streets. Reload the page to try again.</p>"); return; }
   $("play").textContent = "Loading streets…"; $("play").disabled = true;
   await new Promise((r) => setTimeout(r, 30));
-  for (const li of ORDER) prepare(li);
   reset(); applyLook();
-  loadAllDots();   // in the background, the first block first; the drawn street shows until they arrive
+  tendDots();   // in the background, the first block first; the drawn street shows until they arrive
   $("play").textContent = "Ride"; $("play").disabled = false;
   $("play").onclick = () => start(null);
   fillPractice($("practice"), false);
