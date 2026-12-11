@@ -16,6 +16,7 @@ found them. Traffic, opening doors and obstacles are made up.
 | Jump | ↑, W or Space | swipe up or tap |
 | Drop fast | ↓ or S | swipe down |
 | Look: next lidar layer (see below) | V | ⚙ settings |
+| Camera: Behind (default, straight behind the bike), Chase (a little to the side, swinging with you), POV (the rider's eyes) | C | ⚙ settings |
 | Music on / off (plays from your first tap or key: calm on the menu, the full groove while riding) | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
 
@@ -24,8 +25,11 @@ The three lanes are all on your side of the road:
 - **Door zone:** beside the parked cars, where doors fly open. Jump them.
 - **Middle:** traffic that brakes, creeps and pulls away; double-parked cars (angled, hazards on) and delivery
   vans with their back doors open.
-- **Centre line:** cars from behind overtake here. Watch for "▲ car behind".
-- **Sidewalk** (→ from the door zone, through a gap in the parked cars): a kerb hop out of trouble. Riding on the
+- **Centre line:** cars from behind overtake here. Watch for "▲ car behind". Now and then a car overtaking the other way
+  comes straight at you: dodge it, or jump just before it meets you and its roof bounces you up and on (HEAD-ON HOP,
+  more coins for each one you chain). Too late and it's a head-on crash.
+- **Sidewalk** (→ from the door zone): a kerb hop out of trouble. Beside a parked car you go up at the next gap by
+  yourself ("→ kerb in 8 m"); with no gap near, you bunny-hop over the car. A small "→ kerb" shows when a gap is right there. Riding on the
   sidewalk is illegal in San Francisco (Transportation Code 7.2.12), so after 3 s it costs a coin every half second,
   and people on foot are in the way: jump them, or hope they step aside. Your line weaves round the scan's trees, poles,
   hydrants and bins by itself where there's room. Press ← to drop back down; behind a parked car you drop at the next gap.
@@ -47,6 +51,9 @@ gives a CLOSE CALL bonus.
 - **Traffic jams:** sometimes the middle lane jams and you can hop from roof to roof. Every new roof you land on without
   touching the street adds to the combo (ROOF ×2, ×3 …) for bonus coins.
 - **Trucks:** too tall to jump from the street; from a car roof, any jump that reaches the truck gets you onto its roof.
+
+Traffic comes as sedans, hatchbacks, SUVs, pickups, taxis, delivery vans, box trucks and the odd Muni-style bus going
+the other way; wheels turn, and the slow cars' brake lights come on when they brake.
 
 On the one-way Chinatown block there is no oncoming traffic: cars from behind pass down the middle lane, and the
 obstacles move to the left lane.
@@ -96,6 +103,7 @@ Practice scores don't count towards your best.
 | Roof hops | vans shut both outer lanes: jump onto a jam and hop car, truck, car |
 | Doors | doors swing open along the parked cars, then a double-parked car, a delivery van and a driver's door |
 | Kerb hop | all three lanes shut: hop the kerb through a gap in the parked cars, ride a clear stretch past someone walking, and drop back down |
+| Head-on | cars overtaking towards you down the centre line: jump just before one meets you and bounce off its roof |
 | Crash test | all three lanes shut at full speed: pick your crash, watch the replay and the judges |
 
 Test hooks for developers (add to the URL): `#bot` (the game plays itself and logs), `#lanes` (lane geometry stats),
