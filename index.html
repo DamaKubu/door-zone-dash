@@ -21,7 +21,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hud b { color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 24px; }
 .tl { top: calc(env(safe-area-inset-top, 0px) + 12px); left: max(16px, env(safe-area-inset-left, 0px)); }
 .tl b { color: var(--gold); }
-.hurt { top: calc(env(safe-area-inset-top, 0px) + 62px); left: max(16px, env(safe-area-inset-left, 0px)); color: #ffb3a8; }
+.lives { top: calc(env(safe-area-inset-top, 0px) + 62px); left: max(16px, env(safe-area-inset-left, 0px)); font-size: 18px; letter-spacing: 2px; color: #ff5a6e; padding: 2px 10px; }
+.lives .gone { color: #3a3f4a; }
+.hurt { top: calc(env(safe-area-inset-top, 0px) + 98px); left: max(16px, env(safe-area-inset-left, 0px)); color: #ffb3a8; }
 .tr { top: calc(env(safe-area-inset-top, 0px) + 12px); right: max(16px, env(safe-area-inset-right, 0px)); text-align: right; }
 .tc { top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%); text-align: center; }
 .tc b { font-size: 34px; }
@@ -108,6 +110,7 @@ h2 { margin: 0; font-size: 34px; }
 </style>
 
 <div class="hud tl" id="hCoins" hidden><b id="vCoins">0</b> coins</div>
+<div class="hud lives" id="hLives" hidden></div>
 <div class="hud hurt" id="hHurt" hidden></div>
 <div class="hud tc" id="hScore" hidden><b id="vScore">0</b></div>
 <div class="hud tr" id="hSpeed" hidden><b id="vSpeed">0</b> km/h</div>
@@ -156,6 +159,7 @@ scene.add(new THREE.HemisphereLight(0xcfe6ff, 0xb8a88a, 0.85));
 const sun = new THREE.DirectionalLight(0xfff4e0, 0.9); sun.position.set(-6, 10, 3); scene.add(sun);
 // ---------------------------------------------------------------- lidar dots: every layer is in the vertex data, a shader picks the colouring
 const LOOKS = [   // [key, name, what you see]; V and the settings cycle through them in this order
+  ["auto", "Auto", "a new layer every block"],
   ["combined", "Combined", "every layer in one"],
   ["refl", "Reflectivity", "paint and plates glow"],
   ["nir", "Near-IR photo", "sunlight, as the sensor saw it"],
@@ -164,11 +168,13 @@ const LOOKS = [   // [key, name, what you see]; V and the settings cycle through
   ["kind", "What it is", "road, kerb, buildings, cars, ghosts"],
   ["street", "Drawn street", "the low-poly model"],
 ];
+const LAYERS_SHOWN = ["combined", "refl", "nir", "through", "height", "kind"];   // the coloured layers, in the shader's numbering; Auto goes round these
+const BLEND_TIME = 1.0, MENU_CYCLE = 6;   // seconds of crossfade between layers; on the start card, Auto moves on every this many seconds
 const DOT_SIZE = 0.085, DOT_SIZE_RGB = 0.14, DOT_MIN_PX = 1.5, DOT_MAX_PX = 11;   // world size of a dot in metres (the colour scan is sparser); on screen never smaller or larger than this
 const DOT_LIGHT = new THREE.Vector3(-0.35, 0.8, 0.5).normalize();
-const DOT_SHARED = { uLayer: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: DOT_MIN_PX }, uMaxPx: { value: DOT_MAX_PX }, uLight: { value: DOT_LIGHT } };
+const DOT_SHARED = { uLayer: { value: 0 }, uLayerB: { value: 0 }, uBlend: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: DOT_MIN_PX }, uMaxPx: { value: DOT_MAX_PX }, uLight: { value: DOT_LIGHT } };
 const DOT_VERTEX = `
-uniform float uLayer, uSize, uScale, uMinPx, uMaxPx, uRGB;
+uniform float uLayer, uLayerB, uBlend, uSize, uScale, uMinPx, uMaxPx, uRGB;
 uniform vec3 uLight;
 attribute vec4 aL;   // reflectivity, near-IR, see-through, packed normal
 attribute vec4 aF;   // flags (kind, moving, behind), then r, g, b on the colour scan
@@ -213,20 +219,10 @@ vec3 kindTint(float kind) {
   if (kind < 2.5) { return vec3(0.86, 0.80, 0.70); }
   return vec3(0.55, 0.68, 0.86);
 }
-void main() {
-  float refl = aL.x;
-  float nir = aL.y / 255.0;
-  float through = aL.z / 255.0;
-  float kind = mod(aF.x, 4.0);
-  float moving = mod(floor(aF.x / 4.0), 2.0);
-  float behind = mod(floor(aF.x / 8.0), 2.0);
-  float h = clamp(position.y / 9.0, 0.0, 1.0);
-  float lit = max(0.0, dot(unpackNormal(aL.w), uLight));
-  float diffuse = pow(clamp(refl / 100.0, 0.0, 1.0), 0.6);
-  float retro = clamp((refl - 100.0) / 80.0, 0.0, 1.0);
-  float hide = moving;
+float refl, nir, through, kind, moving, behind, h, lit, diffuse, retro;
+vec3 layerColour(float layer) {
   vec3 col;
-  if (uLayer < 0.5) {
+  if (layer < 0.5) {
     float base = 0.5 * pow(nir, 0.8) + 0.5 * diffuse;
     vec3 tint = kindTint(kind) * (1.0 - 0.25 * h) + vec3(0.0, 0.03, 0.08) * h;
     vec3 sun = mix(vec3(0.78, 0.87, 1.06), vec3(1.14, 1.02, 0.86), smoothstep(0.2, 0.65, nir));   // sunlit warm, shade cool
@@ -251,12 +247,27 @@ void main() {
     col = kindTint(kind) * (0.65 + 0.35 * lit);
     if (behind > 0.5) { col = vec3(1.0, 0.55, 0.1); }
     if (moving > 0.5) { col = vec3(1.0, 0.25, 0.25); }
-    hide = 0.0;
   }
-  vCol = col;
+  return col;
+}
+void main() {
+  refl = aL.x;
+  nir = aL.y / 255.0;
+  through = aL.z / 255.0;
+  kind = mod(aF.x, 4.0);
+  moving = mod(floor(aF.x / 4.0), 2.0);
+  behind = mod(floor(aF.x / 8.0), 2.0);
+  h = clamp(position.y / 9.0, 0.0, 1.0);
+  lit = max(0.0, dot(unpackNormal(aL.w), uLight));
+  diffuse = pow(clamp(refl / 100.0, 0.0, 1.0), 0.6);
+  retro = clamp((refl - 100.0) / 80.0, 0.0, 1.0);
+  vCol = layerColour(uLayer);
+  if (uBlend > 0.0) { vCol = mix(vCol, layerColour(uLayerB), uBlend); }   // crossfading to the next layer
+  float shown = uBlend > 0.5 ? uLayerB : uLayer;
+  float hide = shown > 4.5 ? 0.0 : moving;   // moving things are hidden, except in What it is
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
-  float glow = uLayer < 1.5 ? 1.0 + 0.8 * retro : 1.0;   // retroreflectors glow a little bigger
+  float glow = shown < 1.5 ? 1.0 + 0.8 * retro : 1.0;   // retroreflectors glow a little bigger
   gl_PointSize = clamp(uSize * uScale / max(0.1, -mvPosition.z), uMinPx, uMaxPx) * glow;
   if (hide > 0.5) {
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -330,7 +341,7 @@ function applyLook() {
     if (q.d.dots) { q.d.dots.visible = dots; }
     if (q.cross) { q.cross.visible = dots; }
   }
-  DOT_SHARED.uLayer.value = Math.max(0, LOOKS.findIndex((l) => l[0] === look));
+  if (look !== "auto") { autoLayer = look === "street" ? "combined" : look; DOT_SHARED.uLayer.value = LAYERS_SHOWN.indexOf(autoLayer); DOT_SHARED.uBlend.value = 0; blend = null; }
   scene.background = dots ? NIGHT : SKY; scene.fog.color.copy(scene.background);
   groundPlane.visible = !dots;
   document.body.style.background = dots ? "#07090d" : "";
@@ -394,7 +405,50 @@ function prepare(li) {
   for (const b of sc.boxes || []) {
     if (b.side === "right") { walkObs.push({ kind: b.h < 1.1 ? "hydrant" : "bin", s: b.s, off: b.off, ls: Math.max(b.ls, 0.3), lo: Math.max(b.lo, 0.3), h: b.h >= 2.1 ? 1.2 : Math.max(b.h, 0.5) }); }
   }
-  return (built[li] = { level, len, group, pr, cs, hinges, raw, walkObs });
+  const walkOff = sidewalkLine(level, walkObs, kr);
+  return (built[li] = { level, len, group, pr, cs, hinges, raw, walkObs, walkOff });
+}
+function sidewalkLine(level, obs, kr) {   // the line you ride on the right sidewalk, as an offset in from the smoothed kerb every half metre:
+  // the cheapest path that keeps clear of the trees, poles, hydrants and bins and half a metre off the buildings, and only drifts sideways gently
+  const n = Math.ceil(level.length / 0.5) + 1, k = WALK_OFFS.length, avg = new Float32Array(n), room = new Float32Array(n).fill(WALK_OFFS[k - 1]);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = -8; j <= 8; j++) { sum += kr(Math.max(0, Math.min(level.length, (i + j) * 0.5))); }
+    avg[i] = sum / 17;
+  }
+  for (const b of (level.scene && level.scene.buildings) || []) {
+    if (b.side !== "right") { continue; }
+    for (let i = Math.max(0, Math.floor(b.s0 * 2)); i <= Math.min(n - 1, Math.ceil(b.s1 * 2)); i++) { room[i] = Math.min(room[i], kr(i * 0.5) + b.off - avg[i] - 0.5); }
+  }
+  const cost = new Float32Array(n * k);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < k; j++) { cost[i * k + j] = Math.abs(WALK_OFFS[j] - SIDE_OFF) + (WALK_OFFS[j] > room[i] ? 40 : 0); }
+  }
+  for (const ob of obs) {
+    const rel = kr(ob.s) + ob.off, i0 = Math.max(0, Math.floor((ob.s - ob.ls / 2 - 1.0) * 2)), i1 = Math.min(n - 1, Math.ceil((ob.s + ob.ls / 2 + 1.0) * 2));
+    for (let i = i0; i <= i1; i++) {
+      for (let j = 0; j < k; j++) {
+        if (Math.abs(avg[i] + WALK_OFFS[j] - rel) < ob.lo / 2 + 0.45) { cost[i * k + j] += 100; }
+      }
+    }
+  }
+  const total = new Float32Array(n * k), from = new Int8Array(n * k), start = WALK_OFFS.indexOf(SIDE_OFF);
+  for (let j = 0; j < k; j++) { total[j] = cost[j] + (j === start ? 0 : 1000); }
+  for (let i = 1; i < n; i++) {
+    for (let j = 0; j < k; j++) {
+      let bestJ = j;
+      for (let d = -1; d <= 1; d++) {
+        const q = j + d;
+        if (q >= 0 && q < k && total[(i - 1) * k + q] + Math.abs(d) * 0.3 < total[(i - 1) * k + bestJ] + Math.abs(bestJ - j) * 0.3) { bestJ = q; }
+      }
+      total[i * k + j] = total[(i - 1) * k + bestJ] + Math.abs(bestJ - j) * 0.3 + cost[i * k + j] + (i === n - 1 && j !== start ? 1000 : 0);
+      from[i * k + j] = bestJ;
+    }
+  }
+  const off = new Float32Array(n);
+  let j = start;
+  for (let i = n - 1; i >= 0; i--) { off[i] = WALK_OFFS[j]; j = from[i * k + j]; }
+  return off;
 }
 function addSeg() {
   const k = segs.length ? segs[segs.length - 1].k + 1 : 0, prev = segs[segs.length - 1];
@@ -486,15 +540,28 @@ function kerbRightAt(s) {   // the right kerb line where you are; across a cross
   return 5;
 }
 const walkCache = new Map();
-function sidewalkX(s) {   // where you ride on the sidewalk: a metre in from the kerb, averaged over ±4 m so it doesn't wiggle
+function sidewalkX(s) {   // where you ride on the sidewalk: the kerb averaged over ±4 m so it doesn't wiggle, plus the line that weaves round obstacles
+  const a = Math.floor(s * 2) / 2, f = (s - a) * 2;
+  return walkAt(a) + (walkAt(a + 0.5) - walkAt(a)) * f;
+}
+function walkAt(s) {
   const key = Math.round(s * 2);
   let v = walkCache.get(key);
   if (v !== undefined) { return v; }
   let sum = 0;
   for (let j = -8; j <= 8; j++) { sum += kerbRightAt((key + j) / 2); }
-  v = sum / 17 + SIDE_OFF; walkCache.set(key, v);
+  const g = segAt(key / 2);
+  let off = SIDE_OFF;
+  if (g) { off = g.d.walkOff[Math.max(0, Math.min(g.d.walkOff.length - 1, Math.round((key / 2 - g.S) * 2)))]; }
+  v = sum / 17 + off; walkCache.set(key, v);
   if (walkCache.size > 4000) { walkCache.clear(); }
   return v;
+}
+function kerbLeftAt(s) {   // the left kerb, as a distance from the centreline (so the left sidewalk is at minus this)
+  const g = segAt(s);
+  if (!g) { return 7; }
+  const k = g.d.level.kerb_left;
+  return k[Math.max(0, Math.min(k.length - 1, Math.round((s - g.S) / 0.25)))];
 }
 function parkedCarAt(s0, s1) {   // is a scanned parked car on the right between s0 and s1? Then you can't get past it onto the kerb
   for (const g of segs) {
@@ -611,17 +678,44 @@ const PERSON_TOPS = [0xc0392b, 0x2f4f7a, 0x3fae4f, 0xe0a030, 0x6d4c8a, 0xeeeeee,
 const PERSON_SKIN = [0xd9a77f, 0x8d5a3b, 0xf0c8a0, 0xb07850, 0x5c3a24];
 const LEG_GEO = new THREE.BoxGeometry(0.15, 0.86, 0.17).translate(0, -0.43, 0), ARM_GEO = new THREE.BoxGeometry(0.11, 0.6, 0.12).translate(0, -0.3, 0);
 const BODY_GEO = new THREE.BoxGeometry(0.44, 0.62, 0.26), HEAD_GEO = new THREE.SphereGeometry(0.13, 10, 8), PARCEL_GEO = new THREE.BoxGeometry(0.42, 0.32, 0.34);
-function personMesh(carrying) {
-  const g = new THREE.Group(), top = mat(pick(PERSON_TOPS)), legs = mat(pick([0x1d2533, 0x4a3b2a, 0x2b2f36, 0x3a5f8a]));
+const personMats = new Map();
+function pmat(c) {
+  if (!personMats.has(c)) { personMats.set(c, mat(c)); }
+  return personMats.get(c);
+}
+const DOG_GEO = new THREE.BoxGeometry(0.22, 0.24, 0.6), DOG_HEAD_GEO = new THREE.BoxGeometry(0.18, 0.18, 0.22), DOG_LEG_GEO = new THREE.BoxGeometry(0.06, 0.24, 0.06);
+const PRAM_GEO = new THREE.BoxGeometry(0.5, 0.45, 0.8), PRAM_HOOD_GEO = new THREE.CylinderGeometry(0.25, 0.25, 0.5, 10, 1, false, 0, Math.PI), WHEEL_GEO = new THREE.CylinderGeometry(0.11, 0.11, 0.06, 10);
+function addDog(g) {   // on a lead beside them
+  const coat = pmat(pick([0x8b5a2b, 0x222222, 0xd8c39a, 0xf2f2f2])), dog = new THREE.Group();
+  const body = new THREE.Mesh(DOG_GEO, coat); body.position.y = 0.42; dog.add(body);
+  const head = new THREE.Mesh(DOG_HEAD_GEO, coat); head.position.set(0, 0.6, -0.36); dog.add(head);
+  for (const [x, z] of [[0.08, 0.22], [-0.08, 0.22], [0.08, -0.22], [-0.08, -0.22]]) { const l = new THREE.Mesh(DOG_LEG_GEO, coat); l.position.set(x, 0.15, z); dog.add(l); }
+  dog.position.set(0.55, 0, -0.5); g.add(dog);
+  const lead = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.75), pmat(0xd63031)); lead.position.set(0.42, 0.85, -0.3); lead.rotation.set(0.6, 0.35, 0); g.add(lead);
+  return dog;
+}
+function addPram(g, armL, armR) {   // pushed in front
+  const body = pmat(pick([0x2f4f7a, 0x6d4c8a, 0x3fae4f, 0x333333])), pram = new THREE.Group();
+  const box = new THREE.Mesh(PRAM_GEO, body); box.position.y = 0.55; pram.add(box);
+  const hood = new THREE.Mesh(PRAM_HOOD_GEO, body); hood.rotation.z = Math.PI / 2; hood.position.set(0, 0.78, -0.22); pram.add(hood);
+  for (const [x, z] of [[0.22, 0.3], [-0.22, 0.3], [0.22, -0.3], [-0.22, -0.3]]) { const w = new THREE.Mesh(WHEEL_GEO, pmat(0x111111)); w.rotation.z = Math.PI / 2; w.position.set(x, 0.11, z); pram.add(w); }
+  pram.position.set(0, 0, -0.85); g.add(pram);
+  armL.rotation.x = -1.0; armR.rotation.x = -1.0;
+}
+function personMesh(carrying, extra) {
+  const g = new THREE.Group(), top = pmat(pick(PERSON_TOPS)), legs = pmat(pick([0x1d2533, 0x4a3b2a, 0x2b2f36, 0x3a5f8a]));
   const body = new THREE.Mesh(BODY_GEO, top); body.position.y = 1.22; g.add(body);
-  const head = new THREE.Mesh(HEAD_GEO, mat(pick(PERSON_SKIN))); head.position.y = 1.67; g.add(head);
+  const head = new THREE.Mesh(HEAD_GEO, pmat(pick(PERSON_SKIN))); head.position.y = 1.67; g.add(head);
   const legL = new THREE.Mesh(LEG_GEO, legs), legR = new THREE.Mesh(LEG_GEO, legs); legL.position.set(0.11, 0.9, 0); legR.position.set(-0.11, 0.9, 0); g.add(legL, legR);
   const armL = new THREE.Mesh(ARM_GEO, top), armR = new THREE.Mesh(ARM_GEO, top); armL.position.set(0.28, 1.5, 0); armR.position.set(-0.28, 1.5, 0); g.add(armL, armR);
   if (carrying) {
-    const parcel = new THREE.Mesh(PARCEL_GEO, mat(0xb98a52)); parcel.position.set(0, 1.12, -0.3); g.add(parcel);
+    const parcel = new THREE.Mesh(PARCEL_GEO, pmat(0xb98a52)); parcel.position.set(0, 1.12, -0.3); g.add(parcel);
     armL.rotation.x = -1.1; armR.rotation.x = -1.1;
   }
-  g.userData = { legL, legR, armL, armR, carrying };
+  let dog = null;
+  if (extra === "dog") { dog = addDog(g); }
+  if (extra === "pram") { addPram(g, armL, armR); }
+  g.userData = { legL, legR, armL, armR, carrying: carrying || extra === "pram", dog };
   return g;
 }
 
@@ -631,14 +725,18 @@ function personMesh(carrying) {
 const JUMP = 9.3, G_UP = 21, G_DOWN = 34, HANG_V = 2.2, HANG_G = 0.55, DROP_V = -15;
 const JUMP_BUFFER = 0.14, COYOTE = 0.1;   // a jump pressed a little early still happens; so does one a little late off a roof edge
 const LANE_TIME = 0.16, BUMP_GRACE = 0.3, STEP = 1 / 120;
-const SIDEWALK = -1, SIDE_OFF = 1.0, SIDEWALK_GRACE = 3, SIDEWALK_FINE_EVERY = 0.5;   // the sidewalk: how far in from the kerb you ride, free seconds, then a coin every half second
+const SIDEWALK = -1, SIDE_OFF = 1.0, SIDEWALK_GRACE = 3, SIDEWALK_FINE_EVERY = 0.5;
+const WALK_OFFS = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0];   // where the sidewalk line may run, in from the kerb
+const WALKER_GAP = [0.5, 1.3], WALKER_GAP_BUSY = 0.6, LEFT_WALK_IN = 1.6, DODGE_CHANCE = 0.5;   // seconds between pedestrians (Chinatown: half that); the far sidewalk's line; how many step aside for you   // the sidewalk: how far in from the kerb you ride, free seconds, then a coin every half second
 const WALK = 1.4, CLOSE_CALL = 1.3;
 const INJURIES = [["arm", "lost an arm", "a sling"], ["leg", "broke a leg", "a cast"], ["head", "bonked your head", "a bandage"]];   // light crashes, in this order; one more after these ends the run
 const HARD_ALWAYS = new Set(["van", "truck", "passer", "oncoming"]), HARD_SPEED = 16, HURT_TIME = 1.5;   // these always end the run; so do cars, bins and barriers at 58 km/h and up; seconds of ghosting after a light crash
+const LIVES = 3, RESPAWN_AHEAD = 6, RESPAWN_GHOST = 2;   // hearts per run (practice: one); after a lost heart you start this far ahead, blinking for this long
 const TRUCK_REACH = 1.4;   // jumped or dropped from a car roof and still this high: a truck's back is a ledge you pull yourself onto, not a wall   // people walk at 1.4 m/s; pass one closer than this for a bonus
 const SURF_TIME = 3.5, SURF_COIN_EVERY = 0.5, SURF_X = -0.6;   // riding a car from behind: how long, a coin every half second
 const BEHIND_KEEP = 130;   // keep the street and obstacles this far behind you so the crash replay has them
 let passers = [], scenery = [], nextPasser = 0, nextOncoming = 0, nextWalker = 0;
+let run = { lives: LIVES, style: 0, best: null };   // across the hearts of one run: style points so far and its best crash
 let mode = "menu", P = null, objs = [], coins = [], nextPat = 0, runT = 0, best = store.get("dash-best", 0), fx = [], slow = 0, shake = 0;
 const cam = { x: 0, y: 3.4, lx: 0, ly: 0.9 };
 function reset() {
@@ -647,10 +745,10 @@ function reset() {
   for (const q of segs) { scene.remove(q.group); if (q.d.dots) { scene.remove(q.d.dots); } if (q.cross) { scene.remove(q.cross); } } segs = []; laneCache.clear(); rawCache.clear(); clipCache.clear(); walkCache.clear();
   while (segs.length < 3) addSeg();
   P = { s: 6, lane: 0, prevLane: 0, t: 1, ox: 0, x: 0, y: 0, vy: 0, air: false, v: 9, coins: 0, dist: 0, dead: false,
-    jumpBuf: 0, coyote: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, chain: 0, lastRoof: null, onCar: null, walkT: 0, walkFine: 0, takeoffY: 0, hurts: [], hurtT: 0 };
+    jumpBuf: 0, coyote: 0, bumpT: 0, surfX: 0, yOff: 0, lean: 0, pitch: 0, sqA: 0, sqT: 1, chain: 0, lastRoof: null, onCar: null, walkT: 0, walkFine: 0, takeoffY: 0, hurts: [], hurtT: 0, wantDown: false };
   P.x = laneX(0, P.s);
   cam.x = P.x; cam.y = 3.4; cam.lx = P.x; cam.ly = 0.9;
-  nextPat = 40; runT = 0; nextPasser = 2; nextOncoming = 1; nextWalker = 3;
+  nextPat = 40; runT = 0; nextPasser = 2; nextOncoming = 1; nextWalker = 0.5;
   rider.visible = true; rider.rotation.set(0, 0, 0); rider.scale.setScalar(0.85);
   for (const [key] of INJURIES) { rider.userData[key].visible = false; }
   $("hHurt").hidden = true;
@@ -707,9 +805,9 @@ function addCarDoor(car, side, colour, withPerson) {   // a stopped car's door: 
   for (let k = -2; k <= 2; k++) { addCoin(lane, hingeS - 0.55 + k * 1.3, 1.2 + 1.0 * Math.cos((k / 2.5) * Math.PI / 2)); }
 }
 function addPerson(p) {   // s, x; tx: where they walk to across the road (or null); vs: along the street; trigger: start when you're this many seconds away
-  const mesh = personMesh(!!p.carrying); scene.add(mesh);
-  const o = { kind: "person", lane: laneOfX(p.x, p.s), s: p.s, len: 0.45, h: 1.75, mesh, x: p.x, tx: p.tx === undefined ? null : p.tx, vs: p.vs || 0,
-    trigger: p.trigger || 0, wait: p.wait || 0, onWalk: !!p.onWalk, dx: p.dx || 0, t: Math.random() * 3, passed: false };
+  const mesh = personMesh(!!p.carrying, p.extra); scene.add(mesh);
+  const o = { kind: "person", lane: laneOfX(p.x, p.s), s: p.s, len: p.extra ? 1.2 : 0.45, h: 1.75, mesh, x: p.x, tx: p.tx === undefined ? null : p.tx, vs: p.vs || 0,
+    trigger: p.trigger || 0, wait: p.wait || 0, onWalk: p.onWalk || 0, dx: p.dx || 0, t: Math.random() * 3, passed: false, stopS: p.stopS === undefined ? null : p.stopS, dodge: 0, dodged: false };
   objs.push(o);
   updatePerson(o, 0);
   return o;
@@ -726,14 +824,36 @@ function updatePerson(o, dt) {
       vx = dir * WALK; o.x += dir * Math.min(Math.abs(o.tx - o.x), WALK * dt);
     }
     o.s += vs * dt;
+    if (o.stopS !== null && (o.s - o.stopS) * Math.sign(o.vs) > 0) { o.stopS = null; o.wait = 1.5 + Math.random() * 3; vs = 0; o.mesh.rotation.y = -o.onWalk * Math.PI / 2; }   // a look in a shop window
   }
-  if (o.onWalk) { o.x = sidewalkX(o.s) + o.dx; }
+  if (o.onWalk === 1) {
+    if (!o.dodged && P.lane === SIDEWALK && o.s > P.s && o.s - P.s < P.v * 1.1) { o.dodged = true; o.dodge = Math.random() < DODGE_CHANCE ? 1.1 : 0; }   // some see you coming and step aside
+    o.dx += Math.max(-dt * 2, Math.min(dt * 2, o.dodge - o.dx));
+    o.x = sidewalkX(o.s) + o.dx;
+  }
+  if (o.onWalk === -1) { o.x = -kerbLeftAt(o.s) - LEFT_WALK_IN + o.dx; }
   o.lane = laneOfX(o.x, o.s);
   const u = o.mesh.userData, walking = vx !== 0 || vs !== 0, swing = walking ? Math.sin(o.t * 9) * 0.55 : 0;
-  o.mesh.position.set(o.x, o.x > kerbRightAt(o.s) ? 0.15 : 0, -(o.s + o.len / 2));
+  o.mesh.position.set(o.x, o.onWalk !== 0 || o.x > kerbRightAt(o.s) ? 0.15 : 0, -(o.s + o.len / 2));
   if (walking) { o.mesh.rotation.y = Math.atan2(-vx, vs); }
+  if (u.dog) { u.dog.position.y = walking ? Math.abs(Math.sin(o.t * 12)) * 0.05 : 0; }
   u.legL.rotation.x = swing; u.legR.rotation.x = -swing;
   if (!u.carrying) { u.armL.rotation.x = -swing * 0.8; u.armR.rotation.x = swing * 0.8; }
+}
+function addWalker(s, g, side) {   // a pedestrian on the right (1) or left (-1) sidewalk; some walk a dog or push a pram, some stop at a shop front
+  const vs = (Math.random() < 0.55 ? -1 : 1) * (1.0 + Math.random() * 0.4), r = Math.random();
+  let extra = null;
+  if (r < 0.12) { extra = "dog"; }
+  else if (r < 0.2) { extra = "pram"; }
+  let stopS = null;
+  if (Math.random() < 0.35) {
+    for (const b of (g.d.level.scene && g.d.level.scene.buildings) || []) {
+      const at = g.S + b.s0;
+      if (b.side === (side > 0 ? "right" : "left") && (at - s) * Math.sign(vs) > 3 && (at - s) * Math.sign(vs) < 25) { stopS = at; break; }
+    }
+  }
+  const x = side > 0 ? sidewalkX(s) : -kerbLeftAt(s) - LEFT_WALK_IN;
+  return addPerson({ s, x, vs, onWalk: side, dx: (Math.random() - 0.5) * 0.6, extra, stopS });
 }
 function objX(o) {   // where an obstacle is across the road
   if (o.kind === "door") { return o.x + 0.55 * o.side; }
@@ -807,11 +927,17 @@ function moveLane(d) {
   if (mode !== "ride") return;
   const to = Math.max(SIDEWALK, Math.min(2, P.lane + d));
   if (to === P.lane) { bump(); return; }
-  if ((to === SIDEWALK || P.lane === SIDEWALK) && parkedCarAt(P.s - 1.5, P.s + 3)) { bump(); return; }   // only through a gap between parked cars
+  if (P.lane === SIDEWALK && to === 0 && parkedCarAt(P.s - 1.5, P.s + 3)) { P.wantDown = true; popText("← at the next gap", 900); return; }   // off the kerb at the next gap between parked cars
+  if (to === SIDEWALK && parkedCarAt(P.s - 1.5, P.s + 3)) { bump(); return; }   // only through a gap between parked cars
   if (to === SIDEWALK) {   // a little hop up the kerb
     if (!P.air) { P.vy = 4.2; P.air = true; P.coyote = 0; }
+    for (const o of objs) {
+      if (o.kind === "person" && o.onWalk === 1 && Math.abs(o.s - P.s) < 4) { o.dodged = true; o.dodge = 1.1; o.dx = 1.1; }   // nobody gets landed on: whoever is right there jumps aside
+    }
     if (!walkNoted) { walkNoted = true; store.set("dash-walknote", true); popText("Sidewalk riding is illegal in SF: 3 s free, then it costs coins", 2600); }
   }
+  if (P.lane === SIDEWALK && !P.air) { P.vy = 2.6; P.air = true; P.coyote = 0; }   // a little hop down off the kerb
+  P.wantDown = false;
   setLane(to); sfx("swish");
 }
 function setLane(to) {   // ease from wherever you are now, so a second press mid-change never jumps
@@ -821,6 +947,10 @@ function setLane(to) {   // ease from wherever you are now, so a second press mi
 function bump() { shake = 0.15; }
 addEventListener("keydown", (e) => {
   if (mode === "replay") { if (!e.repeat) { e.preventDefault(); endReplay(); } return; }
+  if (mode === "lifelost") {
+    if (!e.repeat && performance.now() - overAt > 500 && $("settings").hidden && !["KeyM", "KeyV", "Escape", "Tab"].includes(e.code)) { e.preventDefault(); respawn(); }
+    return;
+  }
   // on the start card or after a crash, any key rides (except the settings keys); held keys don't restart by accident
   const onButton = e.target.closest && e.target.closest("button");
   if ((mode === "menu" || mode === "over") && !e.repeat && META && !onButton && !($("play") && $("play").disabled) && (mode === "menu" || performance.now() - overAt > 500) && $("settings").hidden && !e.ctrlKey && !e.metaKey && !e.altKey
@@ -850,6 +980,7 @@ addEventListener("pointerup", (e) => {
   if (mode === "ride") input.jump = 1;
   else if (mode === "menu" && META) start(null);
   else if (mode === "over" && performance.now() - overAt > 500) start(practiceName);
+  else if (mode === "lifelost" && performance.now() - overAt > 500) { respawn(); }
 });
 
 // ---------------------------------------------------------------- the run
@@ -1004,10 +1135,10 @@ function update(dt) {
     const mesh = makeCarModel(pick(CAR_COLOURS), 4.5, 1.85, 1.5); mesh.rotation.y = Math.PI; mesh.userData.oncoming = true; scene.add(mesh);
     scenery.push({ s: P.s + 170, v: 9 + Math.random() * 4, mesh });
   }
-  if (runT > nextWalker) {   // people on the sidewalk, walking towards you or away
-    nextWalker = runT + 2.5 + Math.random() * 4;
-    const ws = P.s + 70 + Math.random() * 50;
-    if (segAt(ws)) { addPerson({ s: ws, x: sidewalkX(ws), vs: Math.random() < 0.6 ? -1.2 : 1.1, onWalk: true, dx: (Math.random() - 0.5) * 0.6 }); }
+  if (runT > nextWalker) {   // people on both sidewalks, walking towards you or away
+    const ws = P.s + 70 + Math.random() * 50, g = segAt(ws), busy = g && g.d.level.colour_scan ? WALKER_GAP_BUSY : 1;
+    nextWalker = runT + (WALKER_GAP[0] + Math.random() * (WALKER_GAP[1] - WALKER_GAP[0])) * busy;
+    if (g) { addWalker(ws, g, Math.random() < 0.45 ? 1 : -1); }
   }
   updateSidewalk(dt);
   for (const o of scenery) { o.s -= o.v * dt; o.mesh.position.set(oncomingX(o.s), 0, -(o.s + 2.25)); }
@@ -1024,7 +1155,10 @@ function update(dt) {
   // HUD
   setText("vCoins", P.coins); setText("vScore", Math.floor(P.dist + P.coins * 10)); setText("vSpeed", Math.round(P.v * 3.6));
   const here = blockAt(P.s);
-  if (here && here !== P.block) { P.block = here; showBlock(here); }
+  if (here && here !== P.block) {
+    if (P.block && look === "auto") { autoNext(here); }   // Auto: each new block gets the next layer
+    P.block = here; showBlock(here);
+  }
   music.tempo = 118 + Math.min(40, runT * 0.6);
 }
 function setText(id, v) { const el = $(id), t = String(v); if (el.textContent !== t) { el.textContent = t; } }
@@ -1055,6 +1189,7 @@ function updateDoor(o, dt) {   // a door cracks open first (the amber edge blink
 }
 let walkNoted = store.get("dash-walknote", false);
 function updateSidewalk(dt) {   // allowed for a moment; after that every half second costs a coin
+  if (P.wantDown && P.lane === SIDEWALK && !parkedCarAt(P.s - 1.5, P.s + 3)) { moveLane(1); }
   const on = P.lane === SIDEWALK;
   if ($("walk").hidden === on) { $("walk").hidden = !on; }
   if (!on) { P.walkT = 0; P.walkFine = 0; return; }
@@ -1311,7 +1446,8 @@ function crash(o) {
   if (lightCrash(o)) { ouch(o); return; }
   if (location.hash.startsWith("#bot")) console.log(`BOT crash ${o.kind} lane=${o.lane} P.lane=${P.lane} y=${P.y.toFixed(2)} os=${o.s.toFixed(1)} ps=${P.s.toFixed(1)} px=${P.x.toFixed(2)}`);
   hideBlock(); clearTimeout(ouchTimer); $("ouch").hidden = true;
-  P.dead = true; mode = "crash"; rec.crashT = rec.t; slow = 1.1; $("warn").hidden = true; $("ride").hidden = true; $("walk").hidden = true; shake = 0.18; sfx("crash"); music.stop();
+  run.lives = Math.max(0, run.lives - 1); paintLives();
+  P.dead = true; mode = "crash"; rec.crashT = rec.t; slow = 1.1; $("warn").hidden = true; $("ride").hidden = true; $("walk").hidden = true; shake = 0.18; sfx("crash");
   try { navigator.vibrate && navigator.vibrate(150); } catch (e) {}
   rider.visible = false;
   const at = new THREE.Vector3(P.x, P.y, -(P.s - 0.75)), f = P.v * 0.5 + 2;
@@ -1394,7 +1530,7 @@ function startReplay() {
   const t0 = Math.max(rec.frames[0].t, rec.crashT - REPLAY_BEFORE), t1 = Math.min(rec.frames[rec.frames.length - 1].t, rec.crashT + REPLAY_AFTER);
   replay = { t: t0, t0, end: t1, i: 0, all, boomed: false, cam: null, look: null };
   mode = "replay";
-  for (const id of ["hCoins", "hScore", "hSpeed", "warn", "ride", "walk", "hHurt", "ouch"]) $(id).hidden = true;
+  for (const id of ["hCoins", "hScore", "hSpeed", "hLives", "warn", "ride", "walk", "hHurt", "ouch"]) $(id).hidden = true;
   $("replay").hidden = false;
   showReplayFrame(0);
 }
@@ -1447,6 +1583,7 @@ function endReplay() {
   }
   replay = null; rec.frames = [];
   $("replay").hidden = true;
+  if (run.lives > 0 && !P.noOver) { lifeLost(); return; }
   gameOver();
 }
 const STYLE_NAMES = [[0, "A polite tip-over"], [60, "Solid faceplant"], [120, "Textbook yard sale"], [180, "Beautiful disaster"], [260, "Interpretive dance"], [340, "A masterpiece of pain"]];
@@ -1461,18 +1598,21 @@ function judgeCrash() {
 }
 function gameOver() {
   if (P.noOver) return;
-  const J = judgeCrash(), style = J ? J.pts : 0;
-  const bestCrash = store.get("dash-bestcrash", 0), newCrash = style > bestCrash && !practiceName;
-  if (newCrash) { store.set("dash-bestcrash", style); }
+  const lastJ = judgeCrash();
+  run.style += lastJ ? lastJ.pts : 0;
+  if (lastJ && (!run.best || lastJ.pts > run.best.pts)) { run.best = lastJ; }
+  const J = run.best, style = run.style, top = J ? J.pts : 0;
+  const bestCrash = store.get("dash-bestcrash", 0), newCrash = top > bestCrash && !practiceName;
+  if (newCrash) { store.set("dash-bestcrash", top); }
   const score = Math.floor(P.dist + P.coins * 10 + style), isBest = score > best && !practiceName;   // practice runs don't count
   if (isBest) { best = score; store.set("dash-best", best); }
   mode = "over"; overAt = performance.now();
   $("card").innerHTML = `<h2>${isBest ? "New best!" : practiceName ? "Practice" : "Crashed"}</h2>
     <div class="big"><div><b>${score}</b>score</div><div><b>${P.coins}</b>coins</div><div><b>${Math.round(P.dist)} m</b>ridden</div></div>
-    ${J ? `<div class="judges"><div class="jt">Crash style: <b>${J.name}</b>${newCrash ? " · best crash yet!" : ""}</div>
+    ${J ? `<div class="judges"><div class="jt">Best crash of the run: <b>${J.name}</b>${newCrash ? " · best crash yet!" : ""}</div>
       <div class="marks">${J.marks.map((m) => `<span>${m.toFixed(1)}</span>`).join("")}</div>
-      <div class="jd">+${style} style · ${J.h.toFixed(1)} m high · ${J.air.toFixed(1)} s airtime · ${J.flips.toFixed(1)} flips${J.arm ? " · lost an arm" : ""}${J.patched.length ? " · rode on with " + J.patched.join(", ") : ""}</div></div>` : ""}
-    <p>Best ${best}. Best crash ${Math.max(style, bestCrash)}. Top speed ${Math.round(P.v * 3.6)} km/h.</p>
+      <div class="jd">+${style} style in all · ${J.h.toFixed(1)} m high · ${J.air.toFixed(1)} s airtime · ${J.flips.toFixed(1)} flips${J.arm ? " · lost an arm" : ""}${J.patched.length ? " · rode on with " + J.patched.join(", ") : ""}</div></div>` : ""}
+    <p>Best ${best}. Best crash ${Math.max(top, bestCrash)}. Top speed ${Math.round(P.v * 3.6)} km/h.</p>
     <button class="go" id="again" type="button">${practiceName ? "Try again" : "Ride again"}</button>
     <div class="practice" id="practice"></div>
     <div class="keys">Any key or tap to go again</div>`;
@@ -1507,7 +1647,7 @@ function audio() {
   return AC;
 }
 for (const type of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(type, audio, { capture: true, passive: true });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && AC && (mode === "ride" || mode === "replay")) audio(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && AC) { audio(); } });
 function blip(type, f0, f1, dur, vol, when) {
   if (!AC) return; const t = when || AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -1535,6 +1675,7 @@ function sfx(k) {
   if (k === "crash") { hiss(0.5, 1.0, 900, 0, "lowpass"); blip("sawtooth", 180, 50, 0.5, 0.3); blip("sine", 220, 880, 0.3, 0.2, AC.currentTime + 0.25); }
 }
 const N = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const CALM_TEMPO = 96;
 const music = {
   on: store.get("dash-music", true), tempo: 118, step: 0, next: 0, timer: null,
   // E minor funk, 4 bars of 16th notes: Em7 | Em7 | A7 | Bm7-D. Bass: syncopated octave slaps; lead: a short hook every 2 bars.
@@ -1549,32 +1690,78 @@ const music = {
     this.timer = setInterval(() => this.schedule(), 25);
   },
   stop() { clearInterval(this.timer); this.timer = null; },
-  schedule() {
-    const sixteenth = 60 / this.tempo / 4;
+  schedule() {   // riding: the full groove; menu, crash card and settings: a calmer version of the same tune
+    const calm = mode !== "ride", sixteenth = 60 / (calm ? CALM_TEMPO : this.tempo) / 4;
     if (this.next < AC.currentTime) this.next = AC.currentTime + 0.02;   // after a background tab or a hiccup: skip, don't play the backlog at once
     while (this.next < AC.currentTime + 0.12) {
       const i = this.step % 64, beat = i % 16, swing = beat % 2 ? sixteenth * 0.18 : 0, t = this.next + swing;
-      if (beat % 4 === 0 && !(beat === 12 && i % 32 === 28)) { blip("sine", 150, 45, 0.14, 0.32, t); blip("triangle", 900, 200, 0.025, 0.12, t); }   // kick, with a click you hear on a phone
-      if (beat === 4 || beat === 12) { hiss(0.12, 0.5, 1800, t); blip("triangle", 220, 180, 0.08, 0.18, t); }      // snare
-      if (beat % 2 === 0) hiss(beat % 4 === 2 ? 0.07 : 0.03, 0.2, 7000, t);                                        // hats, open on the off-beat
-      if (this.bass[i]) { blip("triangle", N(this.bass[i]), N(this.bass[i]), sixteenth * 0.9, 0.3, t); blip("square", N(this.bass[i] + 12), N(this.bass[i] + 12), sixteenth * 0.7, 0.08, t); }
-      if (this.lead[i]) blip("square", N(this.lead[i]), N(this.lead[i]), sixteenth * 1.6, 0.12, t);
-      if (beat === 2 || beat === 10) for (const m of this.chord[(i / 16) | 0]) blip("square", N(m), N(m), sixteenth * 0.5, 0.035, t);   // funky chord stabs
+      if (calm) {
+        this.calmStep(i, beat, sixteenth, t);
+      } else {
+        if (beat % 4 === 0 && !(beat === 12 && i % 32 === 28)) { blip("sine", 150, 45, 0.14, 0.32, t); blip("triangle", 900, 200, 0.025, 0.12, t); }   // kick, with a click you hear on a phone
+        if (beat === 4 || beat === 12) { hiss(0.12, 0.5, 1800, t); blip("triangle", 220, 180, 0.08, 0.18, t); }      // snare
+        if (beat % 2 === 0) hiss(beat % 4 === 2 ? 0.07 : 0.03, 0.2, 7000, t);                                        // hats, open on the off-beat
+        if (this.bass[i]) { blip("triangle", N(this.bass[i]), N(this.bass[i]), sixteenth * 0.9, 0.3, t); blip("square", N(this.bass[i] + 12), N(this.bass[i] + 12), sixteenth * 0.7, 0.08, t); }
+        if (this.lead[i]) blip("square", N(this.lead[i]), N(this.lead[i]), sixteenth * 1.6, 0.12, t);
+        if (beat === 2 || beat === 10) for (const m of this.chord[(i / 16) | 0]) blip("square", N(m), N(m), sixteenth * 0.5, 0.035, t);   // funky chord stabs
+      }
       this.next += sixteenth; this.step++;
     }
   },
+  calmStep(i, beat, sixteenth, t) {   // soft kick and bass, a held chord, the hook on a mellow sine
+    if (beat === 0 || beat === 8) { blip("sine", 120, 45, 0.14, 0.16, t); }
+    if (beat % 4 === 2) { hiss(0.025, 0.12, 7000, t); }
+    if (this.bass[i] && beat % 4 === 0) { blip("triangle", N(this.bass[i]), N(this.bass[i]), sixteenth * 3.5, 0.22, t); }
+    if (beat === 0) {
+      for (const m of this.chord[(i / 16) | 0]) { blip("sine", N(m), N(m), sixteenth * 15, 0.03, t); }
+    }
+    if (this.lead[i] && i % 32 < 16) { blip("sine", N(this.lead[i]), N(this.lead[i]), sixteenth * 2.5, 0.07, t); }
+  },
 };
-function setMusic(on) { music.on = on; store.set("dash-music", on); if (on && mode === "ride") { audio(); music.start(); } else music.stop(); paintSettings(); }
+addEventListener("pointerdown", startMusicOnce); addEventListener("keydown", startMusicOnce);   // browsers only allow sound after the first tap or key
+function startMusicOnce() {
+  removeEventListener("pointerdown", startMusicOnce); removeEventListener("keydown", startMusicOnce);
+  if (music.on) { audio(); music.start(); }
+}
+function setMusic(on) { music.on = on; store.set("dash-music", on); if (on) { audio(); music.start(); } else music.stop(); paintSettings(); }
 function toggleMusic() { setMusic(!music.on); }
-let look = LOOKS.some((l) => l[0] === store.get("dash-look", "")) ? store.get("dash-look", "") : "combined", pausedBy = null;   // new visitors (and the old "dots") get Combined
+let look = storedLook(), pausedBy = null;
+function storedLook() {   // new visitors, and the old defaults ("dots", "combined"), get Auto
+  const v = store.get("dash-look", "");
+  if (v === "combined" || !LOOKS.some((l) => l[0] === v)) { return "auto"; }
+  return v;
+}
 function setLook(v) { look = v; store.set("dash-look", v); applyLook(); paintSettings(); showLook(); }
-function nextLook() { const i = LOOKS.findIndex((l) => l[0] === look); setLook(LOOKS[(i + 1) % LOOKS.length][0]); }
+function nextLook() {   // V: from Auto to the layer after the one showing, then round the list
+  if (look === "auto") { setLook(LAYERS_SHOWN[(LAYERS_SHOWN.indexOf(autoLayer) + 1) % LAYERS_SHOWN.length]); return; }
+  const i = LOOKS.findIndex((l) => l[0] === look);
+  setLook(LOOKS[(i + 1) % LOOKS.length][0]);
+}
+let autoLayer = "combined", blend = null, menuCycleT = 0;
+function autoNext(here) {   // Auto: crossfade to the next coloured layer; skip See-through where the scan has no second returns
+  let i = LAYERS_SHOWN.indexOf(autoLayer);
+  do { i = (i + 1) % LAYERS_SHOWN.length; } while (LAYERS_SHOWN[i] === "through" && here && here.d.level.colour_scan);
+  blend = { from: LAYERS_SHOWN.indexOf(autoLayer), t: 0 };
+  autoLayer = LAYERS_SHOWN[i];
+  DOT_SHARED.uLayer.value = blend.from; DOT_SHARED.uLayerB.value = i; DOT_SHARED.uBlend.value = 0;
+  showLook();
+}
+function updateAuto(dt) {
+  if (look === "auto" && mode === "menu") {
+    menuCycleT += dt;
+    if (menuCycleT > MENU_CYCLE) { menuCycleT = 0; autoNext(null); }
+  }
+  if (!blend) { return; }
+  blend.t += dt / BLEND_TIME;
+  DOT_SHARED.uBlend.value = Math.min(1, blend.t * blend.t * (3 - 2 * blend.t));
+  if (blend.t >= 1) { DOT_SHARED.uLayer.value = DOT_SHARED.uLayerB.value; DOT_SHARED.uBlend.value = 0; blend = null; }
+}
 let lookTimer = 0;
 function showLook() {   // a pill naming the layer for a moment
-  const entry = LOOKS.find((l) => l[0] === look), here = P ? blockAt(P.s) : null;
+  const shownKey = look === "auto" ? autoLayer : look, entry = LOOKS.find((l) => l[0] === shownKey), here = P ? blockAt(P.s) : null;
   let what = entry[2];
-  if (look === "through" && here && here.d.level.colour_scan) { what = "none on this block: single return"; }
-  $("lookName").textContent = entry[1]; $("lookWhat").textContent = what;
+  if (shownKey === "through" && here && here.d.level.colour_scan) { what = "none on this block: single return"; }
+  $("lookName").textContent = (look === "auto" ? "Auto · " : "") + entry[1]; $("lookWhat").textContent = what;
   $("lookPill").classList.add("show");
   clearTimeout(lookTimer); lookTimer = setTimeout(() => $("lookPill").classList.remove("show"), 2200);
 }
@@ -1582,8 +1769,8 @@ function paintSettings() {
   for (const btn of $("looks").children) { btn.classList.toggle("on", btn.dataset.look === look); }
   $("musicOn").classList.toggle("on", music.on); $("musicOff").classList.toggle("on", !music.on);
 }
-function openSettings() { $("settings").hidden = false; if (mode === "ride") { pausedBy = "settings"; mode = "paused"; music.stop(); } paintSettings(); }
-function closeSettings() { $("settings").hidden = true; if (pausedBy === "settings") { pausedBy = null; mode = "ride"; last = performance.now(); if (music.on) music.start(); } }
+function openSettings() { $("settings").hidden = false; if (mode === "ride") { pausedBy = "settings"; mode = "paused"; } paintSettings(); }
+function closeSettings() { $("settings").hidden = true; if (pausedBy === "settings") { pausedBy = null; mode = "ride"; last = performance.now(); } }
 $("gear").onclick = (e) => { e.stopPropagation(); audio(); $("settings").hidden ? openSettings() : closeSettings(); };
 $("closeSettings").onclick = closeSettings;
 for (const [key, name] of LOOKS) {
@@ -1599,9 +1786,47 @@ let overAt = 0;
 function start(practice) {
   audio(); clearFx(); reset(); mode = "ride";
   practiceName = practice || null;
+  run = { lives: practiceName ? 1 : LIVES, style: 0, best: null };
+  paintLives();
   if (practiceName) { stage(practiceName); }
   $("menu").hidden = true; $("replay").hidden = true; $("ouch").hidden = true; ["hCoins", "hScore", "hSpeed"].forEach((id) => ($(id).hidden = false));
-  music.stop(); music.start();
+  $("hLives").hidden = !!practiceName;   // practice: one go, no hearts
+  music.stop(); music.start();   // the groove starts from the top with each ride
+}
+function paintLives() {
+  let html = "";
+  for (let i = 0; i < LIVES; i++) { html += i < run.lives ? "♥" : `<span class="gone">♥</span>`; }
+  $("hLives").innerHTML = html;
+}
+function lifeLost() {   // after the replay: the judges score this crash, then you ride on with what's left
+  const J = judgeCrash();
+  run.style += J ? J.pts : 0;
+  if (J && (!run.best || J.pts > run.best.pts)) { run.best = J; }
+  mode = "lifelost"; overAt = performance.now();
+  $("card").innerHTML = `<h2>${run.lives} ${run.lives === 1 ? "life" : "lives"} left</h2>
+    ${J ? `<div class="judges"><div class="jt">Crash style: <b>${J.name}</b></div>
+      <div class="marks">${J.marks.map((m) => `<span>${m.toFixed(1)}</span>`).join("")}</div>
+      <div class="jd">+${J.pts} style · ${J.h.toFixed(1)} m high · ${J.air.toFixed(1)} s airtime · ${J.flips.toFixed(1)} flips</div></div>` : ""}
+    <button class="go" id="again" type="button">Ride on</button>
+    <div class="keys">Any key or tap to ride on</div>`;
+  $("menu").hidden = false; $("again").onclick = respawn;
+}
+function respawn() {   // a fresh rider a little further on: healed, blinking and ghosting for a moment
+  clearFx(); slow = 0; shake = 0;
+  $("menu").hidden = true;
+  P.s += RESPAWN_AHEAD; P.dead = false; P.y = 0; P.vy = 0; P.air = false; P.yOff = 0; P.onCar = null; P.surfX = 0; P.wantDown = false;
+  if (P.lane === SIDEWALK) { P.lane = 0; }
+  P.prevLane = P.lane; P.t = 1; P.ox = 0; P.x = laneX(P.lane, P.s);
+  P.hurts = []; P.hurtT = RESPAWN_GHOST; P.bumpT = 0; P.chain = 0;
+  for (const [key] of INJURIES) { rider.userData[key].visible = false; }
+  rider.visible = true; rider.rotation.set(0, 0, 0); rider.scale.setScalar(0.85);
+  cam.x = P.x; cam.lx = P.x; cam.y = 3.4; cam.ly = 0.9;
+  rec.frames = []; rec.crashT = -1;
+  for (const id of ["hCoins", "hScore", "hSpeed", "hLives"]) { $(id).hidden = false; }   // only a run with hearts gets here
+  $("hHurt").hidden = true;
+  paintLives();
+  popText(`${run.lives} ${run.lives === 1 ? "life" : "lives"} left`, 1400);
+  mode = "ride"; last = performance.now();
 }
 // ---------------------------------------------------------------- practice: straight into one situation, then the ride goes on as usual
 const PRACTICE = [["surf", "Car surf"], ["roofs", "Roof hops"], ["doors", "Doors"], ["kerb", "Kerb hop"], ["crash", "Crash test"]];
@@ -1656,8 +1881,9 @@ function stage(name) {
     while (gap < P.s + 300 && (parkedCarAt(gap - 3, gap + 12) || !sidewalkClear(gap - 3, gap + 30))) { gap += 1; }
     if (gap >= P.s + 300) { gap = P.s + 30; while (gap < P.s + 160 && parkedCarAt(gap - 3, gap + 12)) { gap += 1; } }
     place("van", 0, gap + 16); place("truck", 1, gap + 18); place("van", 2, gap + 16);
-    nextPasser = runT + 12; nextPat = gap + 60;
-    popText("Hop the kerb: → through the gap, mind the bins", 2600);
+    addPerson({ s: gap + 30, x: sidewalkX(gap + 30), vs: -1.1, onWalk: 1, dx: 0, trigger: 2.5 });   // someone walking towards you: jump them, or they step aside
+    nextPasser = runT + 12; nextPat = gap + 60; nextWalker = runT + 6;
+    popText("Hop the kerb: → through the gap, ← to drop back down", 2600);
   }
   if (name === "crash") {   // everything shut at full speed: pick your crash, then watch the replay and the judges
     setRunTime(60); setLaneNow(1);
@@ -1694,7 +1920,7 @@ function frame(now) {
     if (P) updateCamera(dt);
   }
   paintLoading();
-  updateDotScale();
+  updateDotScale(); updateAuto(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

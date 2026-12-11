@@ -14,7 +14,7 @@ found them. Traffic, opening doors and obstacles are made up.
 | Jump | ↑, W or Space | swipe up or tap |
 | Drop fast | ↓ or S | swipe down |
 | Look: next lidar layer (see below) | V | ⚙ settings |
-| Music on / off | M | ⚙ settings |
+| Music on / off (plays from your first tap or key: calm on the menu, the full groove while riding) | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
 
 The three lanes are all on your side of the road:
@@ -25,7 +25,11 @@ The three lanes are all on your side of the road:
 - **Centre line:** cars from behind overtake here. Watch for "▲ car behind".
 - **Sidewalk** (→ from the door zone, through a gap in the parked cars): a kerb hop out of trouble. Riding on the
   sidewalk is illegal in San Francisco (Transportation Code 7.2.12), so after 3 s it costs a coin every half second,
-  and the scan's trees, poles, hydrants and bins, plus people on foot, are in the way.
+  and people on foot are in the way: jump them, or hope they step aside. Your line weaves round the scan's trees, poles,
+  hydrants and bins by itself where there's room. Press ← to drop back down; behind a parked car you drop at the next gap.
+
+**Pedestrians** walk both sidewalks, both ways; some walk a dog, push a pram or stop at a shop front (Chinatown is
+busier).
 
 **Doors and people:** a door cracks open and its edge blinks before it swings. Parked cars open the driver's door into
 the door zone; double-parked cars open the passenger door into the door zone or the driver's door into the centre lane.
@@ -47,23 +51,29 @@ obstacles move to the left lane.
 
 Clip a car or van side-on while switching lanes and you bounce back into your lane instead of crashing.
 
-**Crashes:** a light crash (a bump at low speed, a door, a person, a tree or bin on the sidewalk) doesn't end
-the run. OUCH: you lose an arm (sling: slower lane changes), then a leg (cast: pedal one-legged, a bit slower and a
+**Crashes and hearts:** a run has 3 hearts (♥ top left). A light crash (a bump at low speed, a door, a person, a
+tree or bin on the sidewalk) doesn't cost one. OUCH: you lose an arm (sling: slower lane changes), then a leg (cast: pedal one-legged, a bit slower and a
 lower jump), then bonk your head (bandage: the view wobbles). You blink for 1.5 s and ghost through things. The next
 crash after three injuries, a head-on into a van, truck or overtaking car, or a car, bin or barrier at 58 km/h or
-more ends the run.
+more costs a heart.
 
-When the run ends, an instant replay shows the last few seconds in slow motion from the side (any key or tap skips it).
-Then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm, injuries you rode on with). The style points
-are added to your score. Your best score and best crash are kept in the browser.
+Each lost heart gets an instant replay of the last few seconds in slow motion from the side (any key or tap skips it),
+then three judges score the crash style (height, airtime, flips, bounces, slide, lost arm, injuries you rode on with)
+and the style points go on your score. Any key or tap and you ride on a little further up, healed, blinking for 2 s.
+The last heart ends the run: the card shows the score, coins, distance and the best crash of the run. Practice runs
+have one heart. Your best score and best crash are kept in the browser.
 
 ## Looks
 
 V (or ⚙ settings) steps through the lidar layers; a small label names each one. Your choice is kept.
 
+**Auto** (the default) fades to the next coloured layer each time you ride into a new block (skipping See-through on
+Chinatown), and slowly cycles them on the start card. Press V to pick one and stay on it.
+
 | Look | What you see |
 |---|---|
-| Combined (default) | near-IR photo and reflectivity, shaded by surface direction, tinted by what each point is; sunlit warm, shade cool; reflectors glow, glass and leaves shimmer; passing cars and people left out. Chinatown uses its real colour scan |
+| Auto (default) | a new layer every block, crossfaded over a second |
+| Combined | near-IR photo and reflectivity, shaded by surface direction, tinted by what each point is; sunlit warm, shade cool; reflectors glow, glass and leaves shimmer; passing cars and people left out. Chinatown uses its real colour scan |
 | Reflectivity | how strongly each surface reflects the laser: paint, plates and signs glow |
 | Near-IR photo | the sunlight the sensor saw, in grey |
 | See-through | points with a second return behind them (glass, leaves, wires) light up; orange is only ever seen through something. Chinatown was scanned with single returns, so it has none |
@@ -83,7 +93,7 @@ Practice scores don't count towards your best.
 | Car surf | three cars come up behind you: jump as one reaches you |
 | Roof hops | vans shut both outer lanes: jump onto a jam and hop car, truck, car |
 | Doors | doors swing open along the parked cars, then a double-parked car, a delivery van and a driver's door |
-| Kerb hop | all three lanes shut: hop the kerb through a gap in the parked cars and back down |
+| Kerb hop | all three lanes shut: hop the kerb through a gap in the parked cars, ride a clear stretch past someone walking, and drop back down |
 | Crash test | all three lanes shut at full speed: pick your crash, watch the replay and the judges |
 
 Test hooks for developers (add to the URL): `#bot` (the game plays itself and logs), `#lanes` (lane geometry stats),
@@ -123,3 +133,5 @@ It's a static site with no build step. It needs internet access for three.js (cd
 Streets: Ouster public sample data (Pacific Heights drive, Chinatown colour scan). The crossings between blocks
 weren't scanned; in the lidar look they are filled with plain made-up road dots. The game code, models and the 8-bit
 music are original. Nothing behind building fronts was captured or shown.
+
+Level data (`levels.json`, `level*.png`, `layers*`) is derived from Ouster sample data, licensed CC BY-NC-SA: credit Ouster, non-commercial use, share alike. The game code is separate from that licence.
