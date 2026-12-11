@@ -7,6 +7,21 @@ in the others (easier ones first, never the same street twice in a row), reaches
 goes round again after the last one. A small label names each block as you ride into it. Kerbs, parked cars, trees, poles and building fronts are where the scan
 found them. Traffic, opening doors and obstacles are made up.
 
+## What the game shows
+
+The streets come from the study *Room to pass a cyclist* ([paper/room_to_pass.pdf](paper/room_to_pass.pdf)). Under
+California's 3-foot law a driver passing a cyclist needs 4.55 m of free width: car 1.85 m + 0.91 m gap + rider 0.79 m +
+1 m door zone. On the scanned Pacific Heights blocks the median free width is 3.83 m. A legal pass outside the door
+zone fits on 46.2% of the street length, a legal pass only with the rider in the door zone on 41.6%, and none at all
+on 12.2%.
+
+The game uses the scanned free width every half metre. The meter at the bottom left shows the width where you are
+against the 4.55 m mark: green (room to pass), amber (a pass only if you ride in the door zone), red (no room to pass).
+Cars from behind keep to it: on green they go round you, on amber they wait behind you until you move into the door
+zone (and honk if you don't), on red they wait, and some squeeze past anyway (CLOSE PASS). A car that waited behind
+you on red and then passed legally earns HELD YOUR LANE. The block label gives the block's legal-pass share, and the
+end card says how much of your ride had room for a legal pass. Practice runs skip this.
+
 ## Play
 
 | | Keyboard | Phone |
@@ -19,13 +34,14 @@ found them. Traffic, opening doors and obstacles are made up.
 | Camera: Behind (default, straight behind the bike), Chase (a little to the side, swinging with you), POV (the rider's eyes) | C | ⚙ settings |
 | Music on / off (plays from your first tap or key: calm on the menu, the full groove while riding) | M | ⚙ settings |
 | Settings (pauses) | Esc | ⚙ settings |
+| Quality: Auto (low on phones, steps down if a ride stays under 50 fps), High, Low | | ⚙ settings |
 
 The three lanes are all on your side of the road:
 
 - **Door zone:** beside the parked cars, where doors fly open. Jump them.
 - **Middle:** traffic that brakes, creeps and pulls away; double-parked cars (angled, hazards on) and delivery
   vans with their back doors open.
-- **Centre line:** cars from behind overtake here. Watch for "▲ car behind". Now and then a car overtaking the other way
+- **Centre line:** cars from behind overtake here, where the street leaves room (see above). Watch for "▲ car behind". Now and then a car overtaking the other way
   comes straight at you: dodge it, or jump just before it meets you and its roof bounces you up and on (HEAD-ON HOP,
   more coins for each one you chain). Too late and it's a head-on crash.
 - **Sidewalk** (→ from the door zone): a kerb hop out of trouble. Beside a parked car you go up at the next gap by
@@ -71,6 +87,10 @@ then three judges score the crash style (height, airtime, flips, bounces, slide,
 and the style points go on your score. Any key or tap and you ride on a little further up, healed, blinking for 2 s.
 The last heart ends the run: the card shows the score, coins, distance and the best crash of the run. Practice runs
 have one heart. Your best score and best crash are kept in the browser.
+
+Low quality draws one pixel per screen pixel without antialiasing, keeps every 2nd or 3rd dot (about 250k a block),
+keeps dots only for the block you're on and the next, caps the dot size and puts fewer people on the sidewalks.
+Vehicles, people and street furniture are merged into a few meshes each, and all coins draw in one call.
 
 ## Looks
 
