@@ -1,22 +1,31 @@
 # Door Zone Dash
 
-A fast three-lane bike ride on 24 real San Francisco blocks, scanned by lidar (Ouster public sample data): 23 in
-Pacific Heights (California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough, Buchanan and Washington St) and
-one-way Jackson St in Chinatown. Kerbs, parked cars, trees, poles and building fronts are where the scan found them.
+A fast three-lane bike ride on real San Francisco streets, scanned by lidar. The main ride is five blocks from an
+Ouster OS1 Max (Rev8) sensor, shown in the sensor's own colour: every point carries both depth and colour from the one
+sensor, with no camera to calibrate. Kerbs, parked cars, trees, poles and building fronts are where the scan found them.
 Traffic, opening doors and obstacles are made up.
+
+| Ride | Blocks | Recording (Ouster Studio public sample data) |
+|---|---|---|
+| **Ride** (Rev8, colour) | The Embarcadero, 189 m: a calm start, all room to pass | *Traffic lights on Embarcadero* (`Traffic-lights-on-Embarcadero.osf`) |
+| | Gough St, 135 m + 95 m, one-way, all room to pass | *Drive on Gough Street: brake lights, signal change* (`Drive-on-Gough-Street-Brakelights-Signal-change.osf`) |
+| | Jackson St in Chinatown, 143 m + 121 m, one-way, mostly door zone | *Chinatown - Busy Intersection in Native Color* (`chinatown.osf`) |
+| **Extended ride** (OS1-128) | 23 Pacific Heights blocks: California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough, Buchanan and Washington St | an Ouster OS1-128 drive through Pacific Heights |
+
+Both rides loop; the speed keeps rising the further you go.
 
 Play it at https://damakubu.github.io/door-zone-dash/
 
 ## What the game shows
 
-The streets come from the study *Room to pass a cyclist* ([paper/room_to_pass.pdf](paper/room_to_pass.pdf)). Under
+The method comes from the study *Room to pass a cyclist* ([paper/room_to_pass.pdf](paper/room_to_pass.pdf)). Under
 California's 3-foot law a driver passing a cyclist needs 4.55 m of free width: car 1.85 m + 0.91 m gap + rider 0.79 m +
 1 m door zone. On the scanned Pacific Heights blocks the median free width is 3.83 m. A legal pass outside the door
 zone fits on 46.2% of the street length, a legal pass only with the rider in the door zone on 41.6%, and none at all
 on 12.2%.
 
 The game uses the scanned free width every half metre of the side you ride, so its per-block figures differ from the
-paper's whole-street ones. You see it in three places that always agree:
+paper's whole-street ones. The Embarcadero's free width is counted to its median only. You see it in three places that always agree:
 
 - **On the road:** the 1 m door zone is hatched beside the parked cars, and the line cars pass on is green (room to
   pass), amber (a pass only if you ride in the door zone) or red (no room) for the next 40 m.
@@ -51,7 +60,7 @@ it. The end card says how much of your ride had room for a legal pass. Practice 
 
 The three lanes are all on your side of the road: the **door zone** beside the parked cars (doors crack open, blink,
 then swing: jump them), the **middle** (slow traffic, double-parked cars, delivery vans) and the **centre line** (cars
-from behind overtake here; now and then one overtaking the other way comes at you: dodge it, or jump just before it
+from behind overtake here; on two-way streets, now and then one overtaking the other way comes at you: dodge it, or jump just before it
 meets you for a HEAD-ON HOP). → from the door zone hops the kerb onto the **sidewalk** at the next gap in the parked
 cars: illegal in San Francisco (Transportation Code 7.2.12), so after 3 s it costs coins, and people walk there.
 
@@ -67,8 +76,9 @@ ends the run with the score, the best crash and how much of the ride had room to
 
 ## Settings
 
-- **Look:** Auto (default: a new layer every block), Combined (near-IR and reflectivity, shaded and tinted by what
-  each point is), Reflectivity, Near-IR photo, Height, Drawn street (the low-poly model built from the scan).
+- **Look:** Auto (default: a new layer every block, starting with colour), Colour (the Rev8 sensor's own colour; on the
+  OS1-128 blocks, near-IR and reflectivity shaded and tinted by what each point is), Reflectivity, Near-IR photo,
+  Height, Drawn street (the low-poly model built from the scan).
 - **Camera:** Behind (default), Chase, POV (bars, gloves and a mirror that shows the car behind).
 - **Quality:** Auto (low on phones, steps down if a ride stays under 50 fps), High, Low.
 - **Music:** on or off.
@@ -76,7 +86,7 @@ ends the run with the score, the best crash and how much of the ride had room to
 ## Practice
 
 The start card has a Practice row that drops you straight into one situation: Car surf, Roof hops, Doors, Kerb hop.
-Practice scores don't count.
+Practice runs use the Rev8 blocks, starting on Jackson St, and their scores don't count.
 
 Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, `#surf`, `#roof`, `#side`, `#keys`,
 `#rag60card`. `classic.html` is the earlier, slower game mode.
@@ -88,9 +98,12 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 | `index.html` | the game |
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
-| `levels.json`, `levels_more.json` | blocks 0–5 and 6–23: length, kerb lines, parked cars, free width, scene features |
-| `layers0.png` … `layers23.png` | the dots, 600,000 a block (480,000 in Chinatown), packed losslessly into PNGs; fetched as you ride |
-| `layers.json` | per block: file, point count and the order of the layer bytes |
+| `levels_rev8.json` | the five Rev8 blocks: length, kerb lines, parked cars, free width, scene features, recording |
+| `rev8_layers0.png` … `rev8_layers4.png` | their dots with colour, 600,000–640,000 a block, packed losslessly into PNGs (about 4.8 MB each); fetched as you ride |
+| `layers_rev8.json` | per Rev8 block: file, point count, layer order and white balance |
+| `levels.json`, `levels_more.json` | the OS1-128 blocks 0–5 and 6–23 (block 5, the older Chinatown export, is no longer ridden) |
+| `layers0.png` … `layers23.png` | their dots, 600,000 a block, fetched as you ride |
+| `layers.json` | per OS1-128 block: file, point count and the order of the layer bytes |
 | `level0.png` … `level5.png` | the earlier dots, used by classic mode |
 | `paper/room_to_pass.pdf` | *Room to pass a cyclist*, the paper on how the streets were measured |
 | `releases/v0.1.0/` | the first version, still playable |
@@ -103,9 +116,10 @@ open http://localhost:8000 (opening the file directly won't load the levels).
 
 ## Credit
 
-Streets: Ouster public sample data (Pacific Heights drive, Chinatown colour scan). The crossings between blocks weren't
+Streets: Ouster OS1 Max (Rev8) public sample data from Ouster Studio (The Embarcadero, Gough St, Chinatown), and the
+Ouster OS1-128 Pacific Heights sample drive for the extended ride. The crossings between blocks weren't
 scanned; in the lidar look they are filled with made-up road dots. The game code, models and the 8-bit music are
 original. Nothing behind building fronts was captured or shown.
 
-Level data (`levels*.json`, `level*.png`, `layers*`) is derived from Ouster sample data, licensed CC BY-NC-SA: credit
+Level data (`levels*.json`, `level*.png`, `layers*`, `rev8_layers*`) is derived from Ouster sample data, licensed CC BY-NC-SA: credit
 Ouster, non-commercial use, share alike. The game code is separate from that licence.

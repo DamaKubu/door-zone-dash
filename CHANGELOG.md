@@ -2,6 +2,12 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## v0.12.0
+- The main ride is now Ouster OS1 Max (Rev8) data in the sensor's own colour: The Embarcadero, Gough St and Jackson St in Chinatown, from calm to the door-zone squeeze, round and round.
+- The Auto look opens on native colour (white-balanced and brightened for the game camera), then reflectivity, near-IR and height.
+- One-way streets now play like the rest: cars pass on the centre line, tailgate and close-pass where it is narrow; there is just no traffic the other way.
+- The 23 OS1-128 Pacific Heights blocks are the Extended ride on the start card; practice runs use the Rev8 blocks.
+
 ## v0.11.0
 - Calmer screen: one top bar, one status panel at the bottom (room to pass in words and colour, the width, the car behind), one message at a time; the menu, settings and end card trimmed down.
 - The rider is never hidden behind lidar dots, dots are smaller, and the road shows room to pass as one coloured line beside the door-zone hatch.

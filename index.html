@@ -90,6 +90,8 @@ h2 { margin: 0; font-size: 32px; }
 .big { display: flex; justify-content: center; gap: 22px; font-family: var(--mono); color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
 .big b { display: block; color: var(--ink); font: 800 30px var(--display); text-transform: none; letter-spacing: 0; }
 .go { justify-self: center; background: var(--hot); color: #1a0b03; border: 0; border-radius: 99px; padding: 12px 34px; font: 800 19px var(--display); }
+.alt { justify-self: center; margin-top: -6px; background: transparent; color: var(--dim); border: 0; padding: 2px 6px; font: 600 12px var(--mono); text-decoration: underline; text-underline-offset: 3px; }
+.alt:hover { color: var(--ink); }
 .keys { font: 12px var(--mono); color: var(--dim); line-height: 1.6; }
 .keys b { color: var(--ink); }
 .practice { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; font: 600 11px var(--mono); color: var(--dim); }
@@ -150,11 +152,12 @@ h2 { margin: 0; font-size: 32px; }
 <div class="menu" id="menu">
   <div class="card" id="card">
     <h1>Door Zone <span>Dash</span></h1>
-    <p>Ride 24 San Francisco blocks scanned by lidar, where a car often has room to pass you only if you ride in the door zone.</p>
+    <p>Ride San Francisco streets scanned in colour by lidar, where a car often has room to pass you only if you ride in the door zone.</p>
     <div class="keys" id="keys"><b>← →</b> lane · <b>↑ Space</b> jump · <b>↓</b> drop · <b>C</b> camera · <b>V</b> look</div>
     <button class="go" id="play" type="button">Ride</button>
+    <button class="alt" id="extended" type="button">Extended ride · Pacific Heights (OS1-128)</button>
     <div class="practice" id="practice"></div>
-    <div class="credit">Streets: Ouster public sample data (Pacific Heights, Chinatown), CC BY-NC-SA. Traffic, doors and obstacles are made up.<br><a href="paper/room_to_pass.pdf">How the streets were measured</a> · <a href="classic.html">Classic mode</a></div>
+    <div class="credit">Streets: Ouster OS1 Max (Rev8) public sample data, CC BY-NC-SA (extended ride: Ouster OS1-128 sample drive). Traffic, doors and obstacles are made up.<br><a href="paper/room_to_pass.pdf">How the streets were measured</a> · <a href="classic.html">Classic mode</a></div>
   </div>
 </div>
 
@@ -186,20 +189,23 @@ const sun = new THREE.DirectionalLight(0xfff4e0, 0.9); sun.position.set(-6, 10, 
 // ---------------------------------------------------------------- lidar dots: every layer is in the vertex data, a shader picks the colouring
 const LOOKS = [   // [key, name, what you see]; V and the settings cycle through them in this order
   ["auto", "Auto", "a new layer every block"],
-  ["combined", "Combined", "every layer in one"],
+  ["colour", "Colour", "the Rev8 sensor's own colour; every lidar layer in one on the OS1-128 streets"],
   ["refl", "Reflectivity", "paint and plates glow"],
   ["nir", "Near-IR photo", "sunlight, as the sensor saw it"],
   ["height", "Height", "colour by metres up"],
   ["street", "Drawn street", "the low-poly model"],
 ];
-const LAYERS_SHOWN = ["combined", "refl", "nir", "height"];   // the coloured layers, in the shader's numbering; Auto goes round these
+const LAYERS_SHOWN = ["colour", "refl", "nir", "height"];   // the coloured layers, in the shader's numbering; Auto goes round these
 const BLEND_TIME = 1.0, MENU_CYCLE = 6, NOTE_MS = 1800;   // seconds of crossfade between layers; on the start card, Auto moves on every this many seconds
 const DOT_SIZE = 0.1, DOT_SIZE_RGB = 0.14, DOT_MIN_PX = 2, DOT_MAX_PX = 8;   // world size of a dot in metres (the colour scan is sparser); on screen never smaller or larger than this
 const DOT_LIGHT = new THREE.Vector3(-0.45, 0.82, -0.35).normalize();   // mostly from above, as in the preview stills
-const DOT_SHARED = { uLayer: { value: 0 }, uLayerB: { value: 0 }, uBlend: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: DOT_MIN_PX }, uMaxPx: { value: DOT_MAX_PX }, uLight: { value: DOT_LIGHT }, uClear: { value: 0 } };
+const DOT_SHARED = { uLayer: { value: 0 }, uLayerB: { value: 0 }, uBlend: { value: 0 }, uScale: { value: 500 }, uMinPx: { value: DOT_MIN_PX }, uMaxPx: { value: DOT_MAX_PX }, uLight: { value: DOT_LIGHT }, uClear: { value: 0 }, uSize: { value: DOT_SIZE } };
 const DOT_VERTEX = `
-uniform float uLayer, uLayerB, uBlend, uSize, uScale, uMinPx, uMaxPx, uRGB, uClear;
-uniform vec3 uLight;
+#define COLOUR_GAMMA 0.85
+#define COLOUR_GAIN 1.2
+#define COLOUR_SAT 1.2
+uniform float uLayer, uLayerB, uBlend, uSize, uSizeK, uScale, uMinPx, uMaxPx, uRGB, uClear;
+uniform vec3 uLight, uWB;
 attribute vec4 aL;   // reflectivity, near-IR, see-through, packed normal
 attribute vec4 aF;   // flags (kind, moving, behind), then r, g, b on the colour scan
 varying vec3 vCol;
@@ -247,7 +253,13 @@ float refl, nir, through, kind, moving, h, lit, diffuse, retro;
 vec3 normalDir;
 vec3 layerColour(float layer) {
   vec3 col;
-  if (layer < 0.5) {   // the same colouring as the exporter's preview stills
+  if (layer < 0.5 && uRGB > 0.5) {   // the scan's own colour, white-balanced and a little brighter (dots on black read darker than a photo), lightly shaded
+    col = pow(clamp(aF.yzw / 255.0 * uWB, 0.0, 1.0), vec3(COLOUR_GAMMA));
+    col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, COLOUR_SAT);
+    col = col * COLOUR_GAIN / (1.0 + (COLOUR_GAIN - 1.0) * col);   // brighter mid-tones, sunlit concrete doesn't burn out
+    col *= 0.82 + 0.18 * clamp(dot(normalDir, uLight) + 0.5, 0.0, 1.0);
+    col = mix(col, vec3(1.0, 0.95, 0.8), 0.6 * retro);
+  } else if (layer < 0.5) {   // no colour in the scan: near-IR and reflectivity, shaded and tinted by what each point is
     float base = 0.5 * pow(nir, 0.8) + 0.5 * diffuse;
     float shade = clamp(0.35 + 0.65 * dot(normalDir, uLight), 0.15, 1.0);
     vec3 tint = kindTint(kind) * (1.0 - 0.25 * h) + vec3(0.0, 0.03, 0.08) * h;
@@ -255,7 +267,6 @@ vec3 layerColour(float layer) {
     col = mix(col, vec3(1.0, 0.95, 0.75), retro);
     col = mix(col, vec3(0.35, 0.75, 1.0) * (0.4 + base), 0.5 * through * step(1.5, kind) * step(kind, 2.5));
     col = min(col * 1.15, vec3(1.0));
-    if (uRGB > 0.5) { col = 0.5 * aF.yzw / 255.0 + 0.5 * col; }   // Chinatown: half its real colour
   } else if (layer < 1.5) {
     col = refl > 100.0 ? mix(vec3(1.0, 0.85, 0.45), vec3(1.0), retro) : inferno(diffuse);
   } else if (layer < 2.5) {
@@ -282,7 +293,7 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   float glow = shown > 0.5 && shown < 1.5 ? 1.0 + 0.8 * retro : 1.0;   // in Reflectivity, retroreflectors glow a little bigger
-  gl_PointSize = clamp(uSize * uScale / max(0.1, -mvPosition.z), uMinPx, uMaxPx) * glow;
+  gl_PointSize = clamp(uSize * uSizeK * uScale / max(0.1, -mvPosition.z), uMinPx, uMaxPx) * glow;
   if (position.y > 0.4) { gl_PointSize *= smoothstep(uClear - 2.0, uClear, -mvPosition.z); }   // trees, cars and walls between the camera and the rider fade out
   if (moving > 0.5) {   // cars and people that passed during the scan are left out
     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
@@ -299,21 +310,22 @@ void main() {
   gl_FragColor = vec4(vCol, 1.0);
   #include <fog_fragment>
 }`;
-function makeDotMaterial(hasRGB) {
+function makeDotMaterial(hasRGB, whiteBalance) {   // one per colour block (its own white balance); the rest share one
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
   for (const key of Object.keys(DOT_SHARED)) { uniforms[key] = DOT_SHARED[key]; }
   uniforms.uRGB = { value: hasRGB ? 1 : 0 };
-  uniforms.uSize = { value: hasRGB ? DOT_SIZE_RGB : DOT_SIZE };
+  uniforms.uSizeK = { value: hasRGB ? DOT_SIZE_RGB / DOT_SIZE : 1 };
+  uniforms.uWB = { value: new THREE.Vector3(...(whiteBalance || [1, 1, 1])) };
   return new THREE.ShaderMaterial({ uniforms, vertexShader: DOT_VERTEX, fragmentShader: DOT_FRAGMENT, fog: true });
 }
-const dotMat = makeDotMaterial(false), dotMatRGB = makeDotMaterial(true);
+const dotMat = makeDotMaterial(false);
 function updateDotScale() {   // pixels per metre at one metre away, so a dot keeps its world size
   DOT_SHARED.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   DOT_SHARED.uMinPx.value = DOT_MIN_PX * renderer.getPixelRatio(); DOT_SHARED.uMaxPx.value = (low ? LOW_MAX_PX : DOT_MAX_PX) * renderer.getPixelRatio();
 }
 function applyQuality() {
   renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio || 1, HIGH_PIXEL_RATIO));
-  dotMat.uniforms.uSize.value = DOT_SIZE * (low ? LOW_DOT_GROW : 1); dotMatRGB.uniforms.uSize.value = DOT_SIZE_RGB * (low ? LOW_DOT_GROW : 1);
+  DOT_SHARED.uSize.value = DOT_SIZE * (low ? LOW_DOT_GROW : 1);
   resize(); updateDotScale();
 }
 function setQuality(v) {
@@ -361,7 +373,7 @@ async function loadDots(li) {
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("aL", new THREE.BufferAttribute(aL, 4)); geo.setAttribute("aF", new THREE.BufferAttribute(aF, 4));
   for (const name of ["position", "aL", "aF"]) { geo.attributes[name].onUpload(freeArray); }   // once on the GPU, the copy in memory can go
-  const pts = new THREE.Points(geo, r ? dotMatRGB : dotMat); pts.frustumCulled = false;
+  const pts = new THREE.Points(geo, r ? makeDotMaterial(true, m.white_balance) : dotMat); pts.frustumCulled = false;
   const blk = prepare(li); blk.dots = pts;
   for (const q of segs) {
     if (q.d === blk) { pts.position.z = -q.S; scene.add(pts); }
@@ -439,7 +451,7 @@ function applyLook() {
     if (q.d.dots) { q.d.dots.visible = dots; }
     if (q.cross) { q.cross.visible = dots; }
   }
-  if (look !== "auto") { autoLayer = look === "street" ? "combined" : look; DOT_SHARED.uLayer.value = LAYERS_SHOWN.indexOf(autoLayer); DOT_SHARED.uBlend.value = 0; blend = null; }
+  if (look !== "auto") { autoLayer = look === "street" ? "colour" : look; DOT_SHARED.uLayer.value = LAYERS_SHOWN.indexOf(autoLayer); DOT_SHARED.uBlend.value = 0; blend = null; }
   scene.background = dots ? NIGHT : SKY; scene.fog.color.copy(scene.background);
   groundPlane.visible = !dots;
   document.body.style.background = dots ? "#07090d" : "";
@@ -519,9 +531,19 @@ function mergeParts(list) {
 const glow = (c, k) => mat(c, new THREE.Color(c).multiplyScalar(k || 0.45));   // obstacles light themselves a little: easy to spot
 
 // ---------------------------------------------------------------- the street: measured blocks stitched end to end
-// the ride: the familiar opening, then the newer Pacific Heights blocks mixed in (never the same street twice in a row,
-// easier blocks first), Chinatown as the highlight around a kilometre in; then round again. A 14 m crossing between blocks
-const ORDER = [0, 1, 2, 6, 9, 3, 10, 5, 7, 4, 12, 8, 14, 15, 11, 16, 13, 19, 17, 21, 18, 22, 20, 23], GAP = 14;
+// two rides, each round and round with a 14 m crossing between blocks. The ride: the OS1 Max (Rev8) colour blocks, from calm
+// (The Embarcadero, Gough St) to the squeeze (Jackson St, Chinatown). The extended ride: the OS1-128 Pacific Heights drive,
+// the familiar opening first, then the others mixed in (never the same street twice in a row, easier blocks first).
+// Numbers below are within their own file; the Rev8 blocks come after the Pacific Heights ones in META.levels.
+const REV8_ORDER = [2, 0, 1, 3, 4], PRACTICE_ORDER = [3, 4, 0, 1, 2];
+const PH_ORDER = [0, 1, 2, 6, 9, 3, 10, 7, 4, 12, 8, 14, 15, 11, 16, 13, 19, 17, 21, 18, 22, 20, 23], GAP = 14;
+let ORDER = [], rideName = "rev8", rev8Base = 0;
+function setRide(name) {   // "rev8", "practice" (the Rev8 blocks, from the ones with the most parked cars) or "ph"
+  rideName = name;
+  ORDER = PH_ORDER;
+  if (name === "rev8") { ORDER = REV8_ORDER.map((i) => rev8Base + i); }
+  if (name === "practice") { ORDER = PRACTICE_ORDER.map((i) => rev8Base + i); }
+}
 const DOTS_AHEAD = 2, DOTS_TICK = 0.4, DECODE_SLICE = 60000;   // blocks of dots loaded ahead of the street; seconds between checks; points decoded between breathers
 let META = null, LAYERS = null, segs = [];
 const built = {};   // per level: street group (built once) and smoothed lane data
@@ -1240,10 +1262,7 @@ function spawnRow(s) {
   const A = hinge && Math.random() < 0.6 ? "door" : weighted([["cones", 2], ["boxes", 1.5], ["bin", 1], ["coins", 2], ["empty", 1 + 3 * easy]]);
   let B = weighted([["slow", 3], ["car", 1.3], ["van", 0.8], ["truck", 0.7], ["barrier", 1], ["cones", 1], ["coins", 1.5], ["empty", 1 + 3 * easy]]);
   let C = weighted([["coins", 2], ["empty", 2.5 + 2 * easy], ["oncoming", 0.9 * (1 - easy)]]);
-  if (oneWayAt(s) > 0) {   // one-way street: cars from behind pass in the middle, so the obstacles move to the left side
-    B = weighted([["coins", 2], ["empty", 2]]);
-    C = weighted([["cones", 2], ["boxes", 1.5], ["bin", 1], ["coins", 2], ["empty", 1 + 3 * easy]]);
-  }
+  if (oneWayAt(s) > 0 && C === "oncoming") { C = "coins"; }   // one-way street: nobody comes the other way
   const row = [A, B, C];
   if (row.every((k) => BLOCKING.has(k))) row[(Math.random() * 3) | 0] = "coins";
   row.forEach((kind, lane) => place(kind, lane, s, lane === 0 ? hinge : null));
@@ -1468,7 +1487,7 @@ addEventListener("pointerup", (e) => {
 function moveOn() {   // a key or tap off the bike: start, skip the tumble or the replay, ride on, ride again; true if it did something
   const now = performance.now();
   const play = $("play");
-  if (mode === "menu" && META && !(play && play.disabled)) { start(null); return true; }
+  if (mode === "menu" && META && !(play && play.disabled)) { start(null, "rev8"); return true; }
   if (mode === "crash" && now - crashAt > CRASH_SKIP) { skipCrash(); return true; }
   if (mode === "replay") { endReplay(); return true; }
   if (mode === "lifelost" && now - overAt > CARD_LOCK) { respawn(); return true; }
@@ -1509,7 +1528,6 @@ function update(dt) {
     if (o.dead) continue;
     if (o.kind === "slow" && o.base) { driveSlow(o, dt); }
     if (o.speed > 0) for (const f of objs) if (f !== o && !f.dead && f.lane === o.lane && f.s > o.s && f.s < o.s + o.len + 1.5) { o.speed = 0; o.s = Math.min(o.s, f.s - o.len - 1.2); }
-    if (o.speed > 0 && oneWayAt(o.s + o.len) > 0 && !o.turning) { o.speed = 0; o.base = 0; o.leaving = true; }   // a slow car stops short of the one-way street, then goes once it's behind you
     if (o.speed) { o.s += o.speed * dt * (o.turning ? 1 - o.turnT / TURN_TIME : 1); spinWheels(o.mesh, o.speed * dt); }
     if (o.kind === "door") { updateDoor(o, dt); }
     if (o.kind === "person") { updatePerson(o, dt); }
@@ -1604,15 +1622,15 @@ function update(dt) {
       P.s += gain; P.dist += gain;
       surfTick(c, dt);
     }
-    const w = oneWayAt(c.s), x = passerX(c);
+    const x = passerX(c);
     if (c.x === undefined) { c.x = x; }
     c.x += (x - c.x) * Math.min(1, dt * 6);
-    c.lane = w > 0.5 ? 1 : 2;
+    c.lane = 2;
     c.mesh.position.set(c.x, 0, -(c.s - 2.25));
     const behind = P.s - 1.2 - c.s, eta = behind / Math.max(1, c.v - P.v);
     if (behind > 0 && eta < 2.2) {
       warn = true;
-      if (P.lane === c.lane && (c.close || practiceName || oneWayAt(c.s) > 0.5) && !c.closeDone) { warnHot = true; }   // only a car that will really come through your line
+      if (P.lane === c.lane && (c.close || practiceName) && !c.closeDone) { warnHot = true; }   // only a car that will really come through your line
       if (!c.honked && P.lane === c.lane) { c.honked = true; sfx("honk"); }
     }
     const underYou = c.s > P.s - 1.2 && c.s - 4.5 < P.s && Math.abs(P.x - c.x) < 1.2 && P.y < roofCatch();
@@ -1651,7 +1669,7 @@ function update(dt) {
   // new rows ahead; clean up behind
   const gap = 20 - 11 * ramp(110);
   while (nextPat < P.s + 120) {
-    if (runT > 8 && Math.random() < 0.14 && oneWayAt(nextPat) === 0 && oneWayAt(nextPat + 50) === 0) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
+    if (runT > 8 && Math.random() < 0.14) nextPat = spawnJam(nextPat) + gap * 0.7;   // now and then: a roof run
     else { spawnRow(nextPat); nextPat += gap * (0.85 + Math.random() * 0.3); }
   }
   objs = objs.filter((o) => { if (o.s + o.len < P.s - BEHIND_KEEP || o.s > P.s + 400 || (o.leaving && o.s + o.len < P.s - 8) || o.turned) { dropMesh(o.mesh); return false; } return true; });
@@ -1754,7 +1772,7 @@ function spawnOncoming() {   // a platoon of 2-5 cars a couple of seconds apart,
 function holdBack(c, dt) {   // a car closing in from behind reads the street: passes, tailgates, waits or squeezes past
   const gap = P.s - 1.2 - c.s;
   if (gap > HOLD_GAP + 4) { c.hold = 0; c.pressure = 0; }   // dropped back: it catches up again first
-  if (c.passing || gap < 0 || gap > HOLD_GAP + 4 || practiceName || oneWayAt(c.s) > 0.5) { return; }
+  if (c.passing || gap < 0 || gap > HOLD_GAP + 4 || practiceName) { return; }
   const cls = roomAhead(P.s);
   if (c.redHold > HELD_MIN && cls !== 2) { heldLane(c); }
   if (cls === 0) { c.passing = true; c.wide = P.lane === 2; c.hold = 0; return; }
@@ -1792,8 +1810,8 @@ function closePass(c) {   // overtaken with no room: it sweeps past beside you; 
   if (P.lane === 2 && !P.air && P.onCar === null && P.hurtT <= 0 && !P.dead) { crash({ kind: "squeeze", lane: 2, s: c.s - 4.5, len: 4.5 }); return; }
   popText(`CLOSE PASS  ${Math.max(0, gap).toFixed(1)} m`, 1400);
 }
-function passerX(c) {   // over the centre line a little; close passes hug you, wide ones swing into the other lane; one-way streets: down the middle
-  const w = oneWayAt(c.s), lane = (laneX(2, c.s) + SURF_X) * (1 - w) + laneX(1, c.s) * w;
+function passerX(c) {   // over the centre line a little; close passes hug you, wide ones swing into the other lane
+  const lane = laneX(2, c.s) + SURF_X;
   if (c.close && !c.closeDone && P.lane !== 2 && Math.abs(c.s - P.s) < 12) { return Math.min(lane, P.x - CLOSE_PASS_X); }
   if (c.close && !c.closeDone) { return lane; }
   if (c.wide && !P.air && P.onCar === null) { return lane - WIDE_PASS_X; }   // jump and it comes straight on: you can still surf it
@@ -1872,10 +1890,12 @@ function setText(id, v) { const el = $(id), t = String(v); if (el.textContent !=
 let whereTimer = 0;
 function showBlock(q) {   // a small label as you ride into each scanned block; in Auto it also names the layer the dots just changed to
   const parts = q.d.level.name.split(" · ");
-  let head = `block ${q.k + 1}`;
-  if (look === "auto") { head += " · " + LOOKS.find((l) => l[0] === autoLayer)[1]; }
+  let head = `block ${q.k + 1} · ${q.d.level.sensor || "OS1-128"}`;
+  if (look === "auto") { head += " · " + (autoLayer === "colour" && !q.d.level.colour_scan ? "Combined" : LOOKS.find((l) => l[0] === autoLayer)[1]); }
   setText("whereN", head);
-  setText("whereStreet", parts[1] ? parts[0] + ", " + parts[1] : parts[0]);
+  let street = parts[1] ? parts[0] + ", " + parts[1] : parts[0];
+  if (q.d.level.street) { street = q.d.level.street + (q.d.level.one_way ? " (one-way)" : ""); }   // the Rev8 blocks have no cross streets
+  setText("whereStreet", street);
   setText("whereRoom", `room to pass outside the door zone: ${sideShare(q.d.level)}%`);
   $("where").classList.add("show");
   clearTimeout(whereTimer); whereTimer = setTimeout(() => $("where").classList.remove("show"), 2800);
@@ -2628,9 +2648,9 @@ function startMusicOnce() {
 function setMusic(on) { music.on = on; store.set("dash-music", on); if (on) { audio(); music.start(); } else music.stop(); paintSettings(); }
 function toggleMusic() { setMusic(!music.on); }
 let look = storedLook(), pausedBy = null;
-function storedLook() {   // new visitors, and the old defaults ("dots", "combined"), get Auto
+function storedLook() {   // new visitors, and looks that no longer exist, get Auto
   const v = store.get("dash-look", "");
-  if (v === "combined" || !LOOKS.some((l) => l[0] === v)) { return "auto"; }
+  if (!LOOKS.some((l) => l[0] === v)) { return "auto"; }
   return v;
 }
 function setLook(v) { look = v; store.set("dash-look", v); applyLook(); paintSettings(); showLook(); }
@@ -2639,7 +2659,7 @@ function nextLook() {   // V: from Auto to the layer after the one showing, then
   const i = LOOKS.findIndex((l) => l[0] === look);
   setLook(LOOKS[(i + 1) % LOOKS.length][0]);
 }
-let autoLayer = "combined", blend = null, menuCycleT = 0;
+let autoLayer = "colour", blend = null, menuCycleT = 0;
 function autoNext() {   // Auto: crossfade to the next coloured layer
   const i = (LAYERS_SHOWN.indexOf(autoLayer) + 1) % LAYERS_SHOWN.length;
   blend = { from: LAYERS_SHOWN.indexOf(autoLayer), t: 0 };
@@ -2697,9 +2717,12 @@ paintSettings();
 
 // ---------------------------------------------------------------- flow and loop
 let overAt = 0;
-function start(practice) {
-  audio(); clearFx(); reset(); clearPop(); mode = "ride";
+function start(practice, ride) {
   practiceName = practice || null;
+  if (practiceName) { setRide("practice"); }
+  else if (ride) { setRide(ride); }
+  else if (rideName === "practice") { setRide("rev8"); }
+  audio(); clearFx(); reset(); clearPop(); mode = "ride";
   run = { lives: practiceName ? 1 : LIVES, style: 0, best: null };
   paintLives();
   if (practiceName) { stage(practiceName); }
@@ -2750,7 +2773,7 @@ function fillPractice(el, withFullRide) {
   const items = withFullRide ? [["", "Full ride"]].concat(PRACTICE) : PRACTICE;
   for (const [name, text] of items) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = text;
-    b.onclick = () => start(name || null);
+    b.onclick = () => start(name || null, "rev8");
     el.append(b);
   }
 }
@@ -2843,15 +2866,20 @@ function frame(now) {
     const more = await (await fetch("levels_more.json")).json();   // the other Pacific Heights blocks, numbered on from 6
     META.levels = META.levels.concat(more.levels);
     LAYERS = await (await fetch("layers.json")).json();
+    const rev8 = await (await fetch("levels_rev8.json")).json(), rev8Layers = await (await fetch("layers_rev8.json")).json();   // the main ride, numbered on after them
+    rev8Base = META.levels.length;
+    META.levels = META.levels.concat(rev8.levels);
+    for (const key of Object.keys(rev8Layers.levels)) { LAYERS.levels[String(rev8Base + Number(key))] = rev8Layers.levels[key]; }
   }
   catch (e) { $("card").insertAdjacentHTML("beforeend", "<p>Couldn't load the streets. Reload the page to try again.</p>"); return; }
   $("play").textContent = "Loading streets…"; $("play").disabled = true;
   await new Promise((r) => setTimeout(r, 30));
-  reset(); applyLook();
+  setRide("rev8"); reset(); applyLook();
   tendDots();   // in the background, the first block first; the drawn street shows until they arrive
   $("play").textContent = "Ride"; $("play").disabled = false;
   if (PHONE) { $("keys").innerHTML = "<b>swipe</b> left / right: lane · <b>tap</b> or swipe up: jump · swipe down: drop"; }
-  $("play").onclick = () => start(null);
+  $("play").onclick = () => start(null, "rev8");
+  $("extended").onclick = () => start(null, "ph");
   fillPractice($("practice"), false);
   requestAnimationFrame(frame);
   if (location.hash === "#lanes") {

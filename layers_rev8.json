@@ -1,0 +1,121 @@
+{
+ "credit": "Ouster public sample data (Ouster Studio), OS1 Max Rev8",
+ "format": "FORMAT.md",
+ "levels": {
+  "0": {
+   "name": "Gough St \u00b7 Rev8 colour 1/2 (one-way)",
+   "file": "rev8_layers0.png",
+   "points": 601600,
+   "length": 135.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 4799348,
+   "nir_full": 12836.0,
+   "white_balance": [
+    1.025,
+    1.035,
+    0.947
+   ]
+  },
+  "1": {
+   "name": "Gough St \u00b7 Rev8 colour 2/2 (one-way)",
+   "file": "rev8_layers1.png",
+   "points": 601600,
+   "length": 95.5,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 4731877,
+   "nir_full": 8554.2,
+   "white_balance": [
+    1.038,
+    1.029,
+    0.942
+   ]
+  },
+  "2": {
+   "name": "The Embarcadero \u00b7 Rev8 colour (one-way)",
+   "file": "rev8_layers2.png",
+   "points": 640000,
+   "length": 189.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 4814720,
+   "nir_full": 3836.0,
+   "white_balance": [
+    1.022,
+    1.036,
+    0.949
+   ]
+  },
+  "3": {
+   "name": "Jackson St \u00b7 Rev8 colour 1/2 (one-way)",
+   "file": "rev8_layers3.png",
+   "points": 601600,
+   "length": 143.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 4788303,
+   "nir_full": 2279.0,
+   "white_balance": [
+    1.036,
+    1.021,
+    0.949
+   ]
+  },
+  "4": {
+   "name": "Jackson St \u00b7 Rev8 colour 2/2 (one-way)",
+   "file": "rev8_layers4.png",
+   "points": 640000,
+   "length": 121.0,
+   "planes": [
+    "refl",
+    "nir",
+    "through",
+    "flags",
+    "normal",
+    "r",
+    "g",
+    "b"
+   ],
+   "bytes": 4898272,
+   "nir_full": 2243.8,
+   "white_balance": [
+    1.029,
+    1.024,
+    0.953
+   ]
+  }
+ }
+}
