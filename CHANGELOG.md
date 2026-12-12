@@ -2,6 +2,9 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## Unreleased
+- Level 1 is a tutorial you ride: a car door cracks open (leave the door zone), cones (switch lane), boxes (jump), a slow car (jump onto its roof), with coins showing the line and a 2–4 word hint (keys on a keyboard, swipes on a phone) until you've done it; miss one and the street winds back for a second go, in slow motion where timing matters. Level 2 explains the panel the first time a car comes up behind, level 4 the choice on the first narrow stretch. Hints show once; Settings → Replay tutorial.
+
 ## v0.15.0
 - Game code split into modules under `js/` (no behaviour change; seeded runs identical).
 - This repo is now only the game: the paper and its links are removed.

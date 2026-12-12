@@ -84,6 +84,7 @@ function start(kind, arg) {   // kind: "level" (arg: [set, index]), "endless", "
   audio(); clearFx(); reset(); clearPop(); mode = "ride";
   if (k === "level") { run.endS = segs[0].S + segs[0].len; }
   if (practiceName) { stage(practiceName); }
+  startTutorial();
   $("menu").hidden = true; $("replay").hidden = true; $("topbar").hidden = false;
   music.stop(); music.start();   // the groove starts from the top with each ride
 }

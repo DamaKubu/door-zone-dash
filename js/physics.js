@@ -16,6 +16,7 @@ function update(dt) {
   }
   trackRun(dt);
   if (P.s >= run.endS) { levelCleared(); return; }
+  tutorialTick(dt);
   // lane change: a quick ease-out from wherever you were; on a car's roof you sit where the car is
   P.t = Math.min(1, P.t + dt / (LANE_TIME * (hurt("arm") ? 1.5 : 1)));   // one-handed, lane changes are slower
   const ease = 1 - Math.pow(1 - P.t, 3), prevX = P.x;
@@ -314,6 +315,7 @@ function sprite(text, colour) {
 }
 const SMASH = new Set(["cones", "boxes"]);
 function smash(o) {   // ride straight through: it goes BOOM, the bits fly, you lose a few coins and a little speed
+  if (tutorialCatch(o)) { return; }
   o.dead = true; scene.remove(o.mesh);
   const base = o.mesh.position.clone();
   for (const part of o.mesh.children) {
@@ -562,6 +564,7 @@ function ouch(o) {
 }
 function crash(o) {
   if (P.dead) return;
+  if (tutorialCatch(o)) { return; }
   P.hitBy = o.kind;
   if (CRASH_LOG) { logCrash(o); }
   if (lightCrash(o)) { ouch(o); return; }

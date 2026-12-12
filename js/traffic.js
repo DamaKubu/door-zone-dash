@@ -305,7 +305,7 @@ function passerX(c) {   // over the centre line a little; close passes hug you, 
   return lane;
 }
 function zoneDoors(dt) {   // ride the door zone and doors open ahead of you: more on narrow streets, after a car pushed you in, the longer you stay
-  if (P.lane !== 0 || P.air || practiceName) { P.zoneT = 0; return; }
+  if (P.lane !== 0 || P.air || practiceName || tutorialQuiet()) { P.zoneT = 0; return; }
   P.zoneT += dt; P.doorCheck = (P.doorCheck || 0) + dt;
   if (P.doorCheck < DOOR_ZONE_CHECK) { return; }
   P.doorCheck = 0;

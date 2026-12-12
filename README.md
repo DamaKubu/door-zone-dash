@@ -12,7 +12,9 @@ Traffic, opening doors and obstacles are made up.
 | | Jackson St in Chinatown, 143 m + 121 m, one-way, mostly door zone | *Chinatown - Busy Intersection in Native Color* (`chinatown.osf`) |
 | **Pacific Heights levels** (OS1-128) | 23 Pacific Heights blocks: California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough, Buchanan and Washington St | an Ouster OS1-128 drive through Pacific Heights |
 
-Each block is a level: reach its end to clear it and unlock the next. One life: a hard crash ends the attempt, and
+Each block is a level: reach its end to clear it and unlock the next. Level 1 teaches by doing: a door opening, cones,
+boxes and a slow car, each with a short hint the first time and a second go if you miss it (Settings → Replay tutorial
+shows the hints again). One life: a hard crash ends the attempt, and
 Retry (any key) puts you back on the same street with the same traffic. Clear all five Rev8 levels to open **Endless**
 (the Rev8 blocks round and round, getting faster). **Daily** is the same street for everyone that day; it ends with a
 line you can copy and share, and keeps your best and your streak of days as a record (no penalty for missing one).
@@ -116,6 +118,7 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 | `js/physics.js` | the rider each step, collisions, crashes, the ragdoll |
 | `js/audio.js` | sound effects and music |
 | `js/ui.js` | status panel, messages, debrief card, settings, menu |
+| `js/tutorial.js` | level 1's scripted beats and second goes, the one-time hints and Replay tutorial |
 | `js/main.js` | input, starting a ride, practice set-ups, frame loop, boot, test hooks |
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
