@@ -22,14 +22,13 @@ Play it at https://damakubu.github.io/door-zone-dash/
 
 ## What the game shows
 
-The method comes from the study *Room to pass a cyclist* ([paper/room_to_pass.pdf](paper/room_to_pass.pdf)). Under
-California's 3-foot law a driver passing a cyclist needs 4.55 m of free width: car 1.85 m + 0.91 m gap + rider 0.79 m +
-1 m door zone. On the scanned Pacific Heights blocks the median free width is 3.83 m. A legal pass outside the door
+Under California's 3-foot law a driver passing a cyclist needs 4.55 m of free width: car 1.85 m + 0.91 m gap + rider
+0.79 m + 1 m door zone. From our street measurements: on the scanned Pacific Heights blocks the median free width is 3.83 m. A legal pass outside the door
 zone fits on 46.2% of the street length, a legal pass only with the rider in the door zone on 41.6%, and none at all
 on 12.2%.
 
 The game uses the scanned free width every half metre of the side you ride, so its per-block figures differ from the
-paper's whole-street ones. The Embarcadero's free width is counted to its median only. You see it in three places that always agree:
+whole-street ones above. The Embarcadero's free width is counted to its median only. You see it in three places that always agree:
 
 - **On the road:** the 1 m door zone is hatched beside the parked cars, and the line cars pass on is green (room to
   pass), amber (a pass only if you ride in the door zone) or red (no room) for the next 40 m.
@@ -108,7 +107,16 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 
 | File | What it is |
 |---|---|
-| `index.html` | the game |
+| `index.html` | the page: layout, styles, and the scripts below in order |
+| `js/core.js` | shared helpers (seeded random, storage), renderer, scene, camera, game-wide constants and state |
+| `js/models.js` | low-poly meshes: bike, rider, vehicles, doors, people, cones, coins |
+| `js/render.js` | lidar dots (shader, looks, quality, streaming), street guide, cameras, crash replay |
+| `js/levels.js` | scanned blocks and lanes, ride orders, level progress and records, daily street, ghost |
+| `js/traffic.js` | obstacle rows, jams, doors, people, cars from behind and oncoming |
+| `js/physics.js` | the rider each step, collisions, crashes, the ragdoll |
+| `js/audio.js` | sound effects and music |
+| `js/ui.js` | status panel, messages, debrief card, settings, menu |
+| `js/main.js` | input, starting a ride, practice set-ups, frame loop, boot, test hooks |
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
 | `levels_rev8.json` | the five Rev8 blocks: length, kerb lines, parked cars, free width, scene features, recording |
@@ -118,7 +126,6 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 | `layers0.png` … `layers23.png` | their dots, 600,000 a block, fetched as you ride |
 | `layers.json` | per OS1-128 block: file, point count and the order of the layer bytes |
 | `level0.png` … `level5.png` | the earlier dots, used by classic mode |
-| `paper/room_to_pass.pdf` | *Room to pass a cyclist*, the paper on how the streets were measured |
 | `releases/v0.1.0/` | the first version, still playable |
 
 ## Host it

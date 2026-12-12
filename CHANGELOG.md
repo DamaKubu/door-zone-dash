@@ -2,6 +2,10 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## v0.15.0
+- Game code split into modules under `js/` (no behaviour change; seeded runs identical).
+- This repo is now only the game: the paper and its links are removed.
+
 ## v0.14.0
 - Fixed level 1 showing a black street (its dots were placed 400 m ahead); the block you're on loads first, and a failed dot file falls back to the drawn street with a note.
 - New crash ragdoll: jointed body with natural limits, soft joints that relax into a natural pose, sliding and settling on the street and on vehicles.
