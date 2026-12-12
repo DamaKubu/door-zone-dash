@@ -2,6 +2,9 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## Unreleased
+- Finale: clearing level 5 (or Finale on the start card once all five are cleared) plays a skippable fly-over of the five Rev8 streets, their riding side lit green, amber or red every half metre and your best line drawn over it, with what these streets allow and the wider Pacific Heights measurement, then a card with your stars and street sense.
+
 ## v0.16.0
 - Play log for phone testing (Settings → Play log, on by default): frame times per second, every swipe, tap and key with what it did, lane changes, jumps and landings, close passes, doors, surfs, kerb hops, crashes (what, how fast, where, whether it was in view), dot loads and errors. It stays in the browser (the last few runs, 200 KB at most); Copy log puts a one-line summary and the log on the clipboard, and `tools/read_log.py` turns it into a report.
 

@@ -133,8 +133,23 @@ h2 { margin: 0; font-size: 32px; }
 .replay .tag small { margin-left: 10px; font: 700 15px var(--mono); }
 .replay .tag span { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #ff3b30; animation: blink 0.8s steps(2) infinite; }
 .replay .skip { position: absolute; bottom: calc(9vh + 12px); left: 50%; transform: translateX(-50%); font: 600 12px var(--mono); color: var(--dim); }
+.finale { position: fixed; inset: 0; pointer-events: none; }
+.finale .caption { position: absolute; top: calc(var(--top) + 24px); left: 50%; transform: translate(-50%, -6px); width: max-content; max-width: min(640px, calc(100vw - 32px)); box-sizing: border-box;
+  display: grid; justify-items: center; gap: 4px; text-align: center; background: var(--glass); border-radius: 12px; padding: 10px 18px; opacity: 0; transition: opacity 0.3s, transform 0.3s; }
+.finale .caption.show { opacity: 1; transform: translate(-50%, 0); }
+.finale .caption small { font: 600 11px var(--mono); color: var(--hot); text-transform: uppercase; letter-spacing: 0.08em; }
+.finale .caption b { font: 800 clamp(22px, 6vw, 30px) var(--display); }
+.finale .caption b.law { font: 600 clamp(15px, 4vw, 19px) var(--mono); line-height: 1.4; }
+.finale .caption span { font: 500 12px var(--mono); color: var(--dim); }
+.finale .caption em { font-style: normal; }
+.finale .c0 { color: #6fdc7f; }
+.finale .c1 { color: #f0b84a; }
+.finale .c2 { color: #ff6b5e; }
+.finale .skip { position: absolute; bottom: calc(var(--bottom) + 22px); left: 50%; transform: translateX(-50%); font: 600 12px var(--mono); color: var(--dim); white-space: nowrap; background: var(--glass); border-radius: 99px; padding: 3px 12px; }
+.finale .credit { position: absolute; bottom: var(--bottom); left: var(--left); right: var(--right); text-align: center; }
+.card.finale-card .levels button { cursor: pointer; }
 .loading { position: fixed; top: calc(var(--top) + 122px); left: 50%; transform: translateX(-50%); pointer-events: none; font: 600 11px var(--mono); color: var(--dim); }
-@media (prefers-reduced-motion: reduce) { .pop, .where, .note { transition: none; } .status .car.hot, .replay .tag span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pop, .where, .note, .finale .caption { transition: none; } .status .car.hot, .replay .tag span { animation: none; } }
 @media (max-width: 600px) {
   .topbar { gap: 6px; }
   .topbar > * { padding: 4px 8px; }
@@ -171,6 +186,9 @@ h2 { margin: 0; font-size: 32px; }
 <div class="loading" id="loading" hidden>loading lidar dots…</div>
 <div class="replay" id="replay" hidden><div class="tag"><span></span>REPLAY <small id="replayHit"></small></div><div class="skip">any key or tap to skip</div></div>
 
+<div class="finale" id="finale" hidden><div class="caption" id="finaleCaption"></div><div class="skip">any key or tap to skip</div>
+  <div class="credit">Streets: Ouster OS1 Max (Rev8) public sample data, CC BY-NC-SA</div></div>
+
 <div class="menu" id="menu">
   <div class="card" id="card">
     <h1>Door Zone <span>Dash</span></h1>
@@ -193,4 +211,5 @@ h2 { margin: 0; font-size: 32px; }
 <script src="js/physics.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/finale.js"></script>
 <script src="js/main.js"></script>
