@@ -380,7 +380,9 @@ function watchFrameRate(realDt) {   // Auto: a ride that stays under 50 fps for 
 async function loadDots(li) {
   // each block's points are packed losslessly, 3 bytes per pixel, into a PNG: int16 s, d, z in cm, then one byte per layer
   const m = LAYERS.levels[String(li)], n = m.points, planes = m.planes;
-  const img = await createImageBitmap(await (await fetch(m.file)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const res = await fetch(m.file);
+  if (!res.ok) { throw new Error(m.file + ": HTTP " + res.status); }
+  const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
   const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0);
   const px = cx.getImageData(0, 0, img.width, img.height).data, bytes = new Uint8Array((6 + planes.length) * n);
@@ -463,12 +465,14 @@ async function tendDots() {   // one block at a time: fetch what's coming, let g
   if (dotsBusy) { return; }
   dotsBusy = true;
   const missing = want.filter((li) => !prepare(li).dots && !prepare(li).failed);
+  const here = P ? blockAt(P.s) : null;
   let next = missing.find((li) => secondsTo(li) > LAYERS.levels[String(li)].bytes / dotsRate);   // on a slow line, skip a block that can't arrive in time
+  if (here && missing.includes(here.d.li)) { next = here.d.li; }   // except the one you're on (a level starts on it): it's what you see, so it comes first
   if (next === undefined) { next = missing[missing.length - 1]; }
   if (next !== undefined) {
     const t0 = performance.now();
     dotsLoading = next;
-    try { await loadDots(next); } catch (e) { prepare(next).failed = true; console.warn("dots for block " + next + " didn't load"); }
+    try { await loadDots(next); } catch (e) { prepare(next).failed = true; console.error("dots for block " + next + " didn't load", e); }
     dotsRate = LAYERS.levels[String(next)].bytes / Math.max(0.05, (performance.now() - t0) / 1000);
   }
   dotsBusy = false; dotsLoading = -1;
@@ -587,11 +591,12 @@ function levelList(set) {   // the levels of a set, as indices into META.levels
   if (set === "ph") { return PH_ORDER; }
   return REV8_ORDER.map((i) => rev8Base + i);
 }
-function rideOrder(r) {   // a level and the block after it; practice from the blocks with the most parked cars; the daily street shuffled by its seed
+function rideOrder(r) {   // a level, then the rest of its set after it; practice from the blocks with the most parked cars; the daily street shuffled by its seed
+  // never a short loop: a block is one street model and one set of dots, so it can't be laid down twice on the road at once
   const rev8 = levelList("rev8");
   if (r.kind === "level") {
     const list = levelList(r.set);
-    return [list[r.level], list[(r.level + 1) % list.length]];
+    return list.slice(r.level).concat(list.slice(0, r.level));
   }
   if (r.kind === "practice") { return PRACTICE_ORDER.map((i) => rev8Base + i); }
   if (r.kind === "daily") { return shuffled(rev8); }
@@ -685,6 +690,7 @@ function sidewalkLine(level, obs, kr) {   // the line you ride on the right side
 function addSeg() {
   const k = segs.length ? segs[segs.length - 1].k + 1 : 0, prev = segs[segs.length - 1];
   const d = prepare(ORDER[k % ORDER.length]);
+  if (segs.some((q) => q.d === d)) { console.error("block " + d.li + " is already on the road: the ride order loops too soon"); }
   const S = prev ? prev.S + prev.len + GAP : 0;
   d.group.position.z = -S; scene.add(d.group);
   if (d.dots) { d.dots.position.z = -S; scene.add(d.dots); }
@@ -2286,96 +2292,206 @@ function smash(o) {   // ride straight through: it goes BOOM, the bits fly, you 
   shake = Math.max(shake, 0.45); sfx("boom");   // smashes keep the full jolt; only the big crash is calm
   try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
 }
-// ---------------------------------------------------------------- ragdoll: verlet points + distance sticks
+// ---------------------------------------------------------------- ragdoll: position-based particles, bones, joint limits and soft joints
+// Fifteen particles (head, neck, shoulders, elbows, hands, pelvis, hips, knees, feet) joined by bones of fixed length; the
+// torso is braced into a rigid box. Each step: gravity, then a few passes over the bones, the joint limits (knees and
+// elbows bend one way only, hips and shoulders within a cone, the neck a little) and a soft pull back towards a relaxed
+// pose, so the body tumbles like a body and comes to rest lying naturally. The street and the vehicles nearby are solid,
+// with sliding friction.
 let rag = null;
 const RAG_PTS = { head: [0, 1.62, -0.32], neck: [0, 1.4, -0.16], pelvis: [0, 0.92, 0.08], lSh: [0.2, 1.36, -0.14], rSh: [-0.2, 1.36, -0.14],
   lEl: [0.26, 1.12, -0.36], rEl: [-0.26, 1.12, -0.36], lHa: [0.26, 1.0, -0.6], rHa: [-0.26, 1.0, -0.6],
   lHip: [0.12, 0.9, 0.08], rHip: [-0.12, 0.9, 0.08], lKn: [0.13, 0.68, -0.22], rKn: [-0.13, 0.68, -0.22], lFt: [0.13, 0.28, -0.05], rFt: [-0.13, 0.28, -0.05] };
-const RAG_STICKS = [["head", "neck"], ["neck", "pelvis"], ["head", "pelvis"], ["neck", "lSh"], ["neck", "rSh"], ["lSh", "rSh"], ["lSh", "pelvis"], ["rSh", "pelvis"],
-  ["lSh", "lEl"], ["lEl", "lHa"], ["rSh", "rEl"], ["rEl", "rHa"], ["pelvis", "lHip"], ["pelvis", "rHip"], ["lHip", "rHip"], ["lHip", "lKn"], ["lKn", "lFt"], ["rHip", "rKn"], ["rKn", "rFt"]];
-// what you see: [from, to, thickness, colour]
-const RAG_BONES = [["neck", "pelvis", 0.36, 0x3fa9f5], ["lSh", "lEl", 0.12, 0x3fa9f5], ["lEl", "lHa", 0.1, 0x3fa9f5], ["rSh", "rEl", 0.12, 0x3fa9f5], ["rEl", "rHa", 0.1, 0x3fa9f5],
-  ["lHip", "lKn", 0.13, 0x1d2533], ["lKn", "lFt", 0.12, 0x1d2533], ["rHip", "rKn", 0.13, 0x1d2533], ["rKn", "rFt", 0.12, 0x1d2533]];
-function makeRagdoll(at, vel, breakArm) {
-  const pts = {}, dt0 = 1 / 120;
+const RAG_RADIUS = { head: 0.13, neck: 0.08, pelvis: 0.12, lSh: 0.08, rSh: 0.08, lHip: 0.1, rHip: 0.1 };   // the rest: 0.06
+const RAG_TORSO = ["neck", "lSh", "rSh", "pelvis", "lHip", "rHip"];   // braced into one rigid block, every pair
+const RAG_BONES_JOIN = [["head", "neck"], ["lSh", "lEl"], ["lEl", "lHa"], ["rSh", "rEl"], ["rEl", "rHa"], ["lHip", "lKn"], ["lKn", "lFt"], ["rHip", "rKn"], ["rKn", "rFt"]];
+// [parent, child, relaxed direction in the torso's frame (side, up, forward)]: arms hang a little forward with soft elbows, legs slightly bent
+const RAG_REST = [["neck", "head", [0, 1, 0.12]], ["lSh", "lEl", [0.15, -1, 0.25]], ["lEl", "lHa", [0, -1, 0.75]], ["rSh", "rEl", [-0.15, -1, 0.25]], ["rEl", "rHa", [0, -1, 0.75]],
+  ["lHip", "lKn", [0.04, -1, 0.2]], ["lKn", "lFt", [0, -1, -0.12]], ["rHip", "rKn", [-0.04, -1, 0.2]], ["rKn", "rFt", [0, -1, -0.12]]];
+// hinges: [upper, middle, lower, which way the middle joint must point (+1 forward: knees; -1 back: elbows), shortest fold as a share of the full reach]
+const RAG_HINGES = [["lHip", "lKn", "lFt", 1, 0.45], ["rHip", "rKn", "rFt", 1, 0.45], ["lSh", "lEl", "lHa", -1, 0.35], ["rSh", "rEl", "rHa", -1, 0.35]];
+// cones: [joint, child, side (+1 left, -1 right), most it may swing behind the body, how far across the body]
+const RAG_CONES = [["lHip", "lKn", 1, 0.45, 0.25], ["rHip", "rKn", -1, 0.45, 0.25], ["lSh", "lEl", 1, 0.9, 0.35], ["rSh", "rEl", -1, 0.9, 0.35]];
+const RAG_G = 14, RAG_STEP = 1 / 120, RAG_PASSES = 6, RAG_AIR_DAMP = 0.998, RAG_FRICTION = 0.7, RAG_BOUNCE = 0.15, RAG_NECK = 0.85, RAG_LIMIT = 0.6;
+const RAG_TONE = [0.05, 0.012], RAG_TONE_FADE = 1.5;   // pull towards the relaxed pose per step: bracing at first, then limp
+const RAG_SOLID = new Set(["car", "slow", "van", "truck", "bin", "barrier"]);
+// what you see: [from, to, thickness, colour]; the torso is drawn as one block
+const RAG_LIMBS = [["lSh", "lEl", 0.11, 0x3fa9f5], ["lEl", "lHa", 0.09, 0x3fa9f5], ["rSh", "rEl", 0.11, 0x3fa9f5], ["rEl", "rHa", 0.09, 0x3fa9f5],
+  ["lHip", "lKn", 0.14, 0x1d2533], ["lKn", "lFt", 0.11, 0x1d2533], ["rHip", "rKn", 0.14, 0x1d2533], ["rKn", "rFt", 0.11, 0x1d2533], ["neck", "head", 0.07, 0xd9a77f]];
+const _gs = new THREE.Vector3(), _gu = new THREE.Vector3(), _gf = new THREE.Vector3(), _ga = new THREE.Vector3(), _gb = new THREE.Vector3(), _gm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+function makeRagdoll(at, vel) {
+  const pts = {};
   for (const [k, p] of Object.entries(RAG_PTS)) {
     const x = at.x + p[0], y = at.y + p[1] * 0.95, z = at.z + p[2];
-    // the top of the body pitches forward over the bars: higher points get more forward speed
-    const limb = /Ha|Ft|El|Kn/.test(k) ? 3.5 : 1;   // hands and feet go every which way
-    const vx = vel[0] + (rand() - 0.5) * 1.5 * limb, vy = vel[1] + (rand() - 0.5) * limb, vz = vel[2] - Math.max(0, p[1] - 0.9) * 6 + (rand() - 0.5) * limb;
-    pts[k] = { x, y, z, px: x - vx * dt0, py: y - vy * dt0, pz: z - vz * dt0 };
+    const vz = vel[2] - Math.max(0, p[1] - 0.9) * 5;   // the top of the body pitches forward over the bars
+    pts[k] = { x, y, z, px: x - vel[0] * RAG_STEP, py: y - vel[1] * RAG_STEP, pz: z - vz * RAG_STEP, r: RAG_RADIUS[k] || 0.06 };
   }
-  const sticks = RAG_STICKS.map(([a, b]) => { const A = pts[a], B = pts[b]; return { a, b, len: Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z), on: true }; });
-  const bones = RAG_BONES.map(([a, b, t, c]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(t, 1, t * 0.8), mat(c)); scene.add(m); return { a, b, m }; });
+  const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y, pts[a].z - pts[b].z);
+  const sticks = [];
+  for (let i = 0; i < RAG_TORSO.length; i++) {
+    for (let j = i + 1; j < RAG_TORSO.length; j++) { sticks.push({ a: RAG_TORSO[i], b: RAG_TORSO[j], len: dist(RAG_TORSO[i], RAG_TORSO[j]) }); }
+  }
+  for (const [a, b] of RAG_BONES_JOIN) { sticks.push({ a, b, len: dist(a, b) }); }
+  const lens = {};
+  for (const st of sticks) { lens[st.a + st.b] = st.len; }
+  const torsoLocal = {};   // where the torso's points sit in its own frame, to keep it a block
+  const bones = RAG_LIMBS.map(([a, b, t, c]) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(t / 2, t / 2, 1, 8), mat(c)); scene.add(m);
+    return { a, b, m };
+  });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1, 0.22), mat(0x3fa9f5)); scene.add(torso);
   const head = new THREE.Group();
-  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mat(0xd9a77f)));
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf4f4f4)); helmet.position.y = 0.03; head.add(helmet);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), mat(0xd9a77f)));
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf4f4f4)); helmet.position.y = 0.03; head.add(helmet);
   scene.add(head);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.18), mat(0xffd23f)); scene.add(pack);
-  return { pts, list: Object.values(pts), sticks, bones, head, pack, t: 0, breakArm, broken: false, hits: 0, h: 1 / 120, acc: 0,
+  addRagInjuries(bones, head);
+  return { pts, list: Object.values(pts), sticks, lens, torsoLocal, bones, torso, head, pack, boxes: ragBoxes(at), t: 0, broken: false, hits: 0, acc: 0,
     st: { maxH: 0, air: 0, rot: 0, ang: null, bounces: 0, down: false, slide: 0, x0: at.x, z0: at.z, landed: false } };
 }
-const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+function addRagInjuries(bones, head) {   // the sling, the cast and the bandage stay on
+  const white = mat(0xf2f2f2);
+  if (hurt("arm")) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.7, 8), white); bones[1].m.add(s); }
+  if (hurt("leg")) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.8, 8), white); bones[7].m.add(c); }
+  if (hurt("head")) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.025, 6, 16), white); b.rotation.x = Math.PI / 2; b.position.y = -0.02; head.add(b); }
+}
+function ragBoxes(at) {   // vehicles and street furniture close by, as boxes the body lands on or bounces off
+  const out = [];
+  for (const o of objs) {
+    if (!o.mesh || !RAG_SOLID.has(o.kind) || Math.abs(-o.s - at.z) > 25) { continue; }
+    out.push(new THREE.Box3().setFromObject(o.mesh));
+  }
+  return out;
+}
+function torsoFrame(r) {   // side (right to left shoulder), up (pelvis to neck), forward (out of the chest)
+  const p = r.pts;
+  _gu.set(p.neck.x - p.pelvis.x, p.neck.y - p.pelvis.y, p.neck.z - p.pelvis.z).normalize();
+  _gs.set(p.lSh.x - p.rSh.x, p.lSh.y - p.rSh.y, p.lSh.z - p.rSh.z);
+  _gs.addScaledVector(_gu, -_gs.dot(_gu)).normalize();
+  _gf.crossVectors(_gu, _gs);
+}
 function stepRagdoll(r, dt) {
   r.t += dt;
-  // verlet needs a fixed step: the points' stored velocities were made with h
   r.acc = Math.min(0.1, r.acc + dt);
-  for (; r.acc >= r.h; r.acc -= r.h) {
-    const h = r.h;
-    for (const p of r.list) {
-      const vx = (p.x - p.px) * 0.995, vy = (p.y - p.py) * 0.995, vz = (p.z - p.pz) * 0.995;
-      p.px = p.x; p.py = p.y; p.pz = p.z;
-      p.x += vx; p.y += vy - 14 * h * h; p.z += vz;
-      if (p.y < 0.07) {   // the street: bounce a little, skid with friction
-        if (vy < -0.05) r.hits++;
-        p.y = 0.07; p.py = p.y + vy * 0.55; p.px = p.x - vx * 0.88; p.pz = p.z - vz * 0.88;
-      }
-    }
-    // cartoon flailing: hands and feet windmill while the body is up in the air
-    if (r.t < 1.6 && r.pts.pelvis.y > 0.5) for (const k of ["lHa", "rHa", "lFt", "rFt"]) {
-      const q = r.pts[k], a = r.t * 22 + k.length + (k[0] === "l" ? 0 : Math.PI);
-      q.px -= Math.cos(a) * 0.012; q.py -= Math.sin(a) * 0.012;
-    }
-    // the arm comes off at the shoulder on a hard landing
-    if (r.breakArm && !r.broken && r.hits > 2) {
-      r.broken = true;
-      for (const st of r.sticks) if (st.b === "rSh" || (st.a === "rSh" && st.b === "pelvis")) st.on = false;
-      const sh = r.pts.rSh, fv = [-3 - rand() * 2, 4.5, -2 - rand() * 3];   // a fling so it cartwheels away
-      for (const [k, spin] of [["rSh", 0], ["rEl", 1], ["rHa", 2]]) { const q = r.pts[k]; q.px = q.x - (fv[0] - spin) * h; q.py = q.y - (fv[1] + spin) * h; q.pz = q.z - fv[2] * h; }
-      const w = sprite(pick(["CRACK!", "MY ARM!", "SNAP!"]), "#ffffff"); w.position.set(sh.x, sh.y + 1.2, sh.z); scene.add(w); fx.push({ m: w, word: true, t: 0, life: 1.1 });
-      sfx("snap");
-    }
-    for (let k = 0; k < 4; k++) for (const st of r.sticks) {
-      if (!st.on) continue;
-      const A = r.pts[st.a], B = r.pts[st.b], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.hypot(dx, dy, dz) || 1e-6, f = (d - st.len) / d * 0.5;
-      A.x += dx * f; A.y += dy * f; A.z += dz * f; B.x -= dx * f; B.y -= dy * f; B.z -= dz * f;
-    }
-  }
-  for (const b of r.bones) {
-    const A = r.pts[b.a], B = r.pts[b.b];
-    _d.set(B.x - A.x, B.y - A.y, B.z - A.z); const len = _d.length();
-    b.m.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); b.m.scale.y = Math.max(0.01, len);
-    if (len > 1e-4) b.m.quaternion.setFromUnitVectors(_up, _d.normalize());
-  }
-  const H = r.pts.head, N = r.pts.neck, Pv = r.pts.pelvis;
-  r.head.position.set(H.x, H.y, H.z); _d.set(H.x - N.x, H.y - N.y, H.z - N.z); if (_d.length() > 1e-4) r.head.quaternion.setFromUnitVectors(_up, _d.normalize());
-  const torso = r.bones[0].m; r.pack.position.copy(torso.position); r.pack.quaternion.copy(torso.quaternion); r.pack.translateZ(0.2);
-  // style: how high, how long in the air, how many flips, how many bounces, how far it slid
-  const S = r.st, pv = r.pts.pelvis, nk = r.pts.neck;
-  S.maxH = Math.max(S.maxH, pv.y);
-  if (!S.landed) { if (pv.y > 0.35) S.air += dt; else if (r.t > 0.15) S.landed = true; }
-  const ang = Math.atan2(nk.y - pv.y, -(nk.z - pv.z));
-  if (S.ang !== null) { let d = ang - S.ang; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; S.rot += Math.abs(d); }
-  S.ang = ang;
-  if (pv.y < 0.14 && !S.down) { S.down = true; S.bounces++; } else if (pv.y > 0.35) S.down = false;
-  S.slide = Math.hypot(pv.x - S.x0, pv.z - S.z0);
-  const Pp = r.pts.pelvis, still = Math.hypot(Pp.x - Pp.px, Pp.y - Pp.py, Pp.z - Pp.pz) < 0.004;
-  if (!r.over && (r.t > 2.4 || (r.t > 1.2 && still))) { r.over = true; setTimeout(finishCrash, 350); }
+  for (; r.acc >= RAG_STEP; r.acc -= RAG_STEP) { ragTick(r, RAG_STEP); }
+  drawRagdoll(r);
+  ragStyle(r, dt);
+  const Pv = r.pts.pelvis, still = Math.hypot(Pv.x - Pv.px, Pv.y - Pv.py, Pv.z - Pv.pz) < 0.003;
+  if (!r.over && (r.t > 3 || (r.t > 1.4 && still))) { r.over = true; setTimeout(finishCrash, 350); }
   // keep the game's position on the body (ground, culling)
   const k = Math.min(1, dt * 3);
   P.s += (-Pv.z + 3 - P.s) * k; P.x += (Pv.x - P.x) * k; P.y += (Math.max(0, Pv.y - 0.9) - P.y) * k;
 }
-function clearRag() { if (!rag) return; for (const b of rag.bones) scene.remove(b.m); scene.remove(rag.head); scene.remove(rag.pack); rag = null; }
+function ragTick(r, h) {
+  for (const p of r.list) {
+    const vx = (p.x - p.px) * RAG_AIR_DAMP, vy = (p.y - p.py) * RAG_AIR_DAMP, vz = (p.z - p.pz) * RAG_AIR_DAMP;
+    p.px = p.x; p.py = p.y; p.pz = p.z;
+    p.x += vx; p.y += vy - RAG_G * h * h; p.z += vz;
+  }
+  const tone = RAG_TONE[1] + (RAG_TONE[0] - RAG_TONE[1]) * Math.max(0, 1 - r.t / RAG_TONE_FADE);
+  for (let pass = 0; pass < RAG_PASSES; pass++) {
+    for (const st of r.sticks) { ragStick(r.pts[st.a], r.pts[st.b], st.len, 1); }
+    torsoFrame(r);
+    ragJoints(r, pass === 0 ? tone : 0);
+    for (const p of r.list) { ragCollide(r, p, h); }
+  }
+}
+function ragStick(A, B, len, k) {
+  const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.hypot(dx, dy, dz) || 1e-6, f = (d - len) / d * 0.5 * k;
+  A.x += dx * f; A.y += dy * f; A.z += dz * f; B.x -= dx * f; B.y -= dy * f; B.z -= dz * f;
+}
+function ragJoints(r, tone) {
+  const p = r.pts;
+  if (tone > 0) {   // soft joints: each limb eases towards its relaxed direction from where its parent actually is
+    for (const [a, b, dir] of RAG_REST) {
+      const len = r.lens[a + b] || r.lens[b + a], A = p[a], B = p[b];
+      _ga.set(0, 0, 0).addScaledVector(_gs, dir[0]).addScaledVector(_gu, dir[1]).addScaledVector(_gf, dir[2]).normalize().multiplyScalar(len);
+      B.x += (A.x + _ga.x - B.x) * tone; B.y += (A.y + _ga.y - B.y) * tone; B.z += (A.z + _ga.z - B.z) * tone;
+    }
+  }
+  for (const [a, m, c, way, fold] of RAG_HINGES) {   // knees and elbows: bend one way, and not further than a fold
+    const A = p[a], M = p[m], C = p[c], reach = r.lens[a + m] + r.lens[m + c];
+    const ac = Math.hypot(C.x - A.x, C.y - A.y, C.z - A.z);
+    if (ac < reach * fold) { ragStick(A, C, reach * fold, RAG_LIMIT); }
+    _ga.set(C.x - A.x, C.y - A.y, C.z - A.z); const L2 = _ga.lengthSq() || 1e-6;
+    _gb.set(M.x - A.x, M.y - A.y, M.z - A.z); _gb.addScaledVector(_ga, -_gb.dot(_ga) / L2);   // the joint's offset from the straight line
+    const out = _gb.dot(_gf) * way;
+    if (out < 0) { M.x -= _gf.x * out * way * RAG_LIMIT; M.y -= _gf.y * out * way * RAG_LIMIT; M.z -= _gf.z * out * way * RAG_LIMIT; }
+  }
+  for (const [j, c, side, back, across] of RAG_CONES) {   // hips and shoulders: not far behind the body, not through it
+    const J = p[j], C = p[c], len = r.lens[j + c];
+    _ga.set(C.x - J.x, C.y - J.y, C.z - J.z);
+    const b = _ga.dot(_gf) + back * len, s = _ga.dot(_gs) * side + across * len;
+    if (b < 0) { C.x -= _gf.x * b * RAG_LIMIT; C.y -= _gf.y * b * RAG_LIMIT; C.z -= _gf.z * b * RAG_LIMIT; }
+    if (s < 0) { C.x -= _gs.x * s * side * RAG_LIMIT; C.y -= _gs.y * s * side * RAG_LIMIT; C.z -= _gs.z * s * side * RAG_LIMIT; }
+  }
+  const H = p.head, N = p.neck;   // the neck: the head stays within about 30 degrees of the spine
+  _ga.set(H.x - N.x, H.y - N.y, H.z - N.z); const hl = _ga.length() || 1e-6;
+  if (_ga.dot(_gu) / hl < RAG_NECK) {
+    _gb.copy(_ga).multiplyScalar(1 / hl).lerp(_gu, 0.5).normalize().multiplyScalar(hl);
+    H.x += (N.x + _gb.x - H.x) * RAG_LIMIT; H.y += (N.y + _gb.y - H.y) * RAG_LIMIT; H.z += (N.z + _gb.z - H.z) * RAG_LIMIT;
+  }
+}
+function ragCollide(r, p, h) {   // the street and the boxes: pushed out, then sliding friction on what you rest on
+  let floor = p.r, onTop = false;
+  for (const B of r.boxes) {
+    if (p.x < B.min.x - p.r || p.x > B.max.x + p.r || p.z < B.min.z - p.r || p.z > B.max.z + p.r || p.y > B.max.y + p.r || p.y < B.min.y) { continue; }
+    const pen = [B.max.y + p.r - p.y, p.x - (B.min.x - p.r), B.max.x + p.r - p.x, p.z - (B.min.z - p.r), B.max.z + p.r - p.z];
+    let best = 0;
+    for (let i = 1; i < 5; i++) { if (pen[i] < pen[best]) { best = i; } }
+    if (best === 0) { floor = Math.max(floor, B.max.y + p.r); onTop = true; }
+    if (best === 1) { p.x = B.min.x - p.r; }
+    if (best === 2) { p.x = B.max.x + p.r; }
+    if (best === 3) { p.z = B.min.z - p.r; }
+    if (best === 4) { p.z = B.max.z + p.r; }
+  }
+  if (p.y >= floor) { return; }
+  const vy = p.y - p.py;
+  if (vy < -0.02 && !onTop) { r.hits++; }
+  p.y = floor; p.py = floor + vy * RAG_BOUNCE;
+  const vx = p.x - p.px, vz = p.z - p.pz, v = Math.hypot(vx, vz), slow = RAG_FRICTION * RAG_G * h * h / RAG_PASSES;
+  const keep = v > slow ? (v - slow) / v : 0;
+  p.px = p.x - vx * keep; p.pz = p.z - vz * keep;
+}
+function drawRagdoll(r) {
+  for (const b of r.bones) { placeBetween(b.m, r.pts[b.a], r.pts[b.b]); }
+  torsoFrame(r);
+  const N = r.pts.neck, Pv = r.pts.pelvis, len = Math.hypot(N.x - Pv.x, N.y - Pv.y, N.z - Pv.z);
+  _gm.makeBasis(_gs, _gu, _gf); r.torso.quaternion.setFromRotationMatrix(_gm);
+  r.torso.position.set((N.x + Pv.x) / 2, (N.y + Pv.y) / 2, (N.z + Pv.z) / 2); r.torso.scale.y = len;
+  r.pack.quaternion.copy(r.torso.quaternion); r.pack.position.copy(r.torso.position).addScaledVector(_gf, -0.2);
+  const H = r.pts.head;
+  r.head.position.set(H.x, H.y, H.z); r.head.quaternion.copy(r.torso.quaternion);
+}
+function placeBetween(m, A, B) {
+  _d.set(B.x - A.x, B.y - A.y, B.z - A.z); const len = _d.length();
+  m.position.set((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); m.scale.y = Math.max(0.01, len);
+  if (len > 1e-4) { m.quaternion.setFromUnitVectors(_up, _d.normalize()); }
+}
+function ragStyle(r, dt) {   // style: how high, how long in the air, how many flips, how many bounces, how far it slid
+  const S = r.st, pv = r.pts.pelvis, nk = r.pts.neck;
+  S.maxH = Math.max(S.maxH, pv.y);
+  if (!S.landed) {
+    if (pv.y > 0.35) { S.air += dt; }
+    else if (r.t > 0.15) { S.landed = true; }
+  }
+  const ang = Math.atan2(nk.y - pv.y, -(nk.z - pv.z));
+  if (S.ang !== null) {
+    let d = ang - S.ang;
+    if (d > Math.PI) { d -= 2 * Math.PI; }
+    if (d < -Math.PI) { d += 2 * Math.PI; }
+    S.rot += Math.abs(d);
+  }
+  S.ang = ang;
+  if (pv.y < 0.16 && !S.down) { S.down = true; S.bounces++; }
+  else if (pv.y > 0.35) { S.down = false; }
+  S.slide = Math.hypot(pv.x - S.x0, pv.z - S.z0);
+}
+function clearRag() {
+  if (!rag) { return; }
+  for (const b of rag.bones) { scene.remove(b.m); }
+  scene.remove(rag.torso); scene.remove(rag.head); scene.remove(rag.pack); rag = null;
+}
 function hurt(key) { return P !== null && P.hurts.includes(key); }
 function lightCrash(o) {   // most bumps cost a limb, not the run; head-on into something big, or a fourth crash, ends it
   if (P.hurts.length >= INJURIES.length || HARD_ALWAYS.has(o.kind)) { return false; }
@@ -2425,7 +2541,7 @@ function crash(o) {
   if (o.kind === "door") { vel = [-3.5, 6.5, -f * 0.5]; }
   else if (o.kind === "passer") { vel = [4, 7, -f * 1.2]; }
   else if (o.h > 1.2) { vel = [(rand() - 0.5) * 3, 6.5, f * 0.35]; }
-  rag = makeRagdoll(at, vel, P.v > 13 || rand() < 0.35);
+  rag = makeRagdoll(at, vel);
   // the bike comes apart: the frame tumbles, both wheels roll off on their own
   const frameM = new THREE.Group(), wreck = makeBike(false);
   wreck.g.position.set(0, -0.5, 0); wreck.g.scale.setScalar(0.85); frameM.add(wreck.g);
@@ -2471,7 +2587,7 @@ function recordFrame(dt) {   // every moving thing's transform this frame; frame
   for (const f of fx) list.push(f.m);
   if (rag) {
     for (const b of rag.bones) list.push(b.m);
-    list.push(rag.head, rag.pack);
+    list.push(rag.torso, rag.head, rag.pack);
   }
   const data = new Float32Array(list.length * REC_STRIDE);
   for (let i = 0; i < list.length; i++) {
@@ -3122,9 +3238,10 @@ function setLaneNow(lane) {
   cam.x = P.x; cam.lx = P.x;
 }
 function addCarMesh() { const mesh = makeVehicle(pick(LOW_CAR_KINDS), pick(CAR_COLOURS)); scene.add(mesh); return mesh; }
-function paintLoading() {   // the lidar look is on but this block's dots haven't arrived yet
+function paintLoading() {   // the lidar look is on but this block's dots haven't arrived yet (or didn't load: the drawn street stands in)
   const here = P ? blockAt(P.s) : null, waiting = look !== "street" && here !== null && !here.d.dots && mode !== "replay";
   if ($("loading").hidden === waiting) { $("loading").hidden = !waiting; }
+  if (waiting) { setText("loading", here.d.failed ? "lidar dots didn't load for this block: showing the drawn street" : "loading lidar dots…"); }
 }
 let last = performance.now();
 function frame(now) {

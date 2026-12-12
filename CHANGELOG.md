@@ -2,6 +2,10 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## v0.14.0
+- Fixed level 1 showing a black street (its dots were placed 400 m ahead); the block you're on loads first, and a failed dot file falls back to the drawn street with a note.
+- New crash ragdoll: jointed body with natural limits, soft joints that relax into a natural pose, sliding and settling on the street and on vehicles.
+
 ## v0.13.0
 - Levels instead of hearts: each Rev8 block is a level with one life, a quick Retry on the same seeded street, stars, and the next level unlocked; the Pacific Heights blocks are a second set, and Endless opens once all five Rev8 levels are cleared.
 - A short debrief after every attempt: a top-down map of the street coloured by room to pass with your line and the close passes, doors and held lanes on it, one plain sentence, and a quiet street-sense score with your best.
