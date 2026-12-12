@@ -28,6 +28,7 @@ function moveLane(d) {
 }
 function setLane(to) {   // ease from wherever you are now, so a second press mid-change never jumps
   P.ox = P.x - P.surfX - laneX(to, P.s);
+  playLog.lane(P.lane, to);
   P.prevLane = P.lane; P.lane = to; P.t = 0;
 }
 function bump() { shake = 0.15; }
@@ -84,6 +85,7 @@ function start(kind, arg) {   // kind: "level" (arg: [set, index]), "endless", "
   audio(); clearFx(); reset(); clearPop(); mode = "ride";
   if (k === "level") { run.endS = segs[0].S + segs[0].len; }
   if (practiceName) { stage(practiceName); }
+  playLog.runStart();
   $("menu").hidden = true; $("replay").hidden = true; $("topbar").hidden = false;
   music.stop(); music.start();   // the groove starts from the top with each ride
 }
@@ -141,6 +143,7 @@ function addCarMesh() { const mesh = makeVehicle(pick(LOW_CAR_KINDS), pick(CAR_C
 
 let last = performance.now();
 function frame(now) {
+  playLog.frame(now);
   watchFrameRate((now - last) / 1000);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (slow > 0) { slow -= dt; dt *= 0.4; }   // slow motion right after a crash

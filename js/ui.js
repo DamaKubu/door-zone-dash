@@ -93,6 +93,7 @@ function trackRun(dt) {
 }
 function markEvent(kind) {
   if (run) { run.events.push({ d: P.dist, k: kind }); }
+  playLog.event(kind);
 }
 function acrossOf(x, s) {   // where you are across the street in lane steps: 0 sidewalk, 1 door zone, 2 lane, 3 centre line
   const xs = [laneX(SIDEWALK, s), laneX(0, s), laneX(1, s), laneX(2, s)];
@@ -142,6 +143,7 @@ function levelCleared() {
 }
 function endAttempt() {   // the end of an attempt, cleared or crashed: the map of the ride, street sense, and go again
   if (P.noOver) { return; }
+  playLog.runEnd(run.cleared ? "clear" : "crash");
   const J = run.cleared ? null : judgeCrash(), style = J ? J.pts : 0;
   const score = Math.floor(P.dist + P.coins * 10 + style), sense = streetSense(run), stars = starsFor(run, sense);
   const was = saveRecord(score, sense, stars);
@@ -276,6 +278,7 @@ function paintSettings() {
   $("ghostOn").classList.toggle("on", ghostOn); $("ghostOff").classList.toggle("on", !ghostOn);
   for (const btn of $("cams").children) { btn.classList.toggle("on", btn.dataset.cam === camMode); }
   for (const btn of $("quality").children) { btn.classList.toggle("on", btn.dataset.quality === quality); }
+  paintPlayLog();
 }
 function openSettings() { $("settings").hidden = false; if (mode === "ride") { pausedBy = "settings"; mode = "paused"; } paintSettings(); }
 function closeSettings() { $("settings").hidden = true; if (pausedBy === "settings") { pausedBy = null; mode = "ride"; last = performance.now(); } }
