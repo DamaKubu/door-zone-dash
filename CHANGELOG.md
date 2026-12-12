@@ -2,7 +2,8 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
-## Unreleased
+## v0.17.0
+- Level 1 is a tutorial you ride: a car door cracks open (leave the door zone), cones (switch lane), boxes (jump), a slow car (jump onto its roof), with coins showing the line and a 2–4 word hint (keys on a keyboard, swipes on a phone) until you've done it; miss one and the street winds back for a second go, in slow motion where timing matters. Level 2 explains the panel the first time a car comes up behind, level 4 the choice on the first narrow stretch. Hints show once; Settings → Replay tutorial.
 - Finale: clearing level 5 (or Finale on the start card once all five are cleared) plays a skippable fly-over of the five Rev8 streets, their riding side lit green, amber or red every half metre and your best line drawn over it, with what these streets allow and the wider Pacific Heights measurement, then a card with your stars and street sense.
 
 ## v0.16.0

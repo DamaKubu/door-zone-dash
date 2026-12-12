@@ -72,7 +72,7 @@ function popText(text, ms, sub) {   // one message at a time: each stays at leas
   $("pop").classList.add("show");
   clearTimeout(popTimer); popTimer = setTimeout(() => $("pop").classList.remove("show"), Math.max(POP_MIN, ms || 900));
 }
-function clearPop() { clearTimeout(popWait); clearTimeout(popTimer); $("pop").classList.remove("show"); popShownAt = 0; }
+function clearPop() { clearTimeout(popWait); clearTimeout(popTimer); $("pop").classList.remove("show"); popShownAt = 0; hideHint(); }
 
 // ---------------------------------------------------------------- the debrief: where you rode against what the street allowed
 // Logged quietly while you ride (nothing shows until the end): seconds in each position (door zone, lane, centre line,
@@ -144,6 +144,7 @@ function levelCleared() {
 function endAttempt() {   // the end of an attempt, cleared or crashed: the map of the ride, street sense, and go again
   if (P.noOver) { return; }
   playLog.runEnd(run.cleared ? "clear" : "crash");
+  clearPop();
   const J = run.cleared ? null : judgeCrash(), style = J ? J.pts : 0;
   const score = Math.floor(P.dist + P.coins * 10 + style), sense = streetSense(run), stars = starsFor(run, sense);
   const was = saveRecord(score, sense, stars);
