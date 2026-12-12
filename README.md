@@ -16,6 +16,8 @@ Each block is a level: reach its end to clear it and unlock the next. One life: 
 Retry (any key) puts you back on the same street with the same traffic. Clear all five Rev8 levels to open **Endless**
 (the Rev8 blocks round and round, getting faster). **Daily** is the same street for everyone that day; it ends with a
 line you can copy and share, and keeps your best and your streak of days as a record (no penalty for missing one).
+Clearing level 5 plays a short finale (any key skips it; **Finale** on the start card plays it again): a fly-over of the
+five streets with their room to pass and your best line, the share of them where a legal pass fits, then your stars.
 Progress stays in your browser.
 
 Play it at https://damakubu.github.io/door-zone-dash/
@@ -101,7 +103,7 @@ The start card has a Practice row that drops you straight into one situation: Ca
 Practice runs use the Rev8 blocks, starting on Jackson St, and their scores don't count.
 
 Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, `#surf`, `#roof`, `#side`, `#keys`,
-`#rag60card`. `classic.html` is the earlier, slower game mode.
+`#rag60card`, `#finale` (straight to the finale). `classic.html` is the earlier, slower game mode.
 
 ## Files
 
@@ -116,6 +118,7 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 | `js/physics.js` | the rider each step, collisions, crashes, the ragdoll |
 | `js/audio.js` | sound effects and music |
 | `js/ui.js` | status panel, messages, debrief card, settings, menu |
+| `js/finale.js` | the finale after level 5: fly-over of the five streets, captions, closing card |
 | `js/main.js` | input, starting a ride, practice set-ups, frame loop, boot, test hooks |
 | `classic.html` | classic mode |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |

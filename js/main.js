@@ -65,6 +65,7 @@ function moveOn() {   // a key or tap off the bike: start, skip the tumble or th
   const now = performance.now();
   const play = $("play");
   if (mode === "menu" && META && !(play && play.disabled)) { play.click(); return true; }
+  if (mode === "finale") { skipFinale(); return true; }
   if (mode === "crash" && now - crashAt > CRASH_SKIP) { skipCrash(); return true; }
   if (mode === "replay") { endReplay(); return true; }
   if (mode === "over" && now - overAt > CARD_LOCK && $("again")) { $("again").click(); return true; }
@@ -75,6 +76,7 @@ function moveOn() {   // a key or tap off the bike: start, skip the tumble or th
 let overAt = 0;
 function start(kind, arg) {   // kind: "level" (arg: [set, index]), "endless", "daily" or "practice" (arg: its name); one life each
   const k = kind || "endless";
+  clearFinale();
   practiceName = k === "practice" ? arg : null;
   run = { kind: k, set: k === "level" ? arg[0] : "rev8", level: k === "level" ? arg[1] : -1, seedKey: seedKeyFor(k, arg), endS: Infinity, cleared: false,
     t: 0, nextSample: 0, samples: [], events: [], time: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], ghost: null };
@@ -154,7 +156,8 @@ function frame(now) {
   } else {
     updateFx(dt);
     if (mode === "ride" || mode === "crash") recordFrame(dt);
-    if (P) updateCamera(dt);
+    if (finale) { updateFinale(dt); }
+    else if (P) { updateCamera(dt); }
   }
   paintLoading();
   dotsTickT += dt;
@@ -252,6 +255,9 @@ function frame(now) {
       update(1 / 30); updateCamera(1 / 30); if (Math.abs(P.y - 1.5) < 0.01 && !P.air) onRoof++;
     }
     console.log(`BOT side mode=${mode} ticksOnRoof=${onRoof} lane=${P.lane}`);
+  }
+  if (location.hash === "#finale") {   // test: straight to the finale; logs the shares it computed
+    startFinale(); console.log("BOT finale share " + finale.share.join("/") + " of " + finale.share.metres + " m, length " + finaleLength() + " s");
   }
   if (location.hash.startsWith("#bot")) runBot(parseInt(location.hash.slice(4)) || 2400);
 })();

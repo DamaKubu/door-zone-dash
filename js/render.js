@@ -207,6 +207,7 @@ function dropMesh(m) {   // off the street for good: free its GPU buffers too (t
 function breather() { return new Promise((r) => setTimeout(r, 0)); }
 let dotsBusy = false, dotsLoading = -1, dotsTickT = 0, dotsRate = 4e6;   // bytes a second the last block came in at (download and unpack)
 function dotsWanted() {   // the block you're on, the ones ahead of it on the street, then the next ones after those
+  if (finale) { return finaleBlocks(); }
   const want = [], here = P ? blockAt(P.s) : null;
   if (here && (here.d.dots || P.s < here.S + here.len / 2)) { want.push(here.d.li); }   // past halfway without dots: better to get the next one ready
   const pin = pinnedLevel();

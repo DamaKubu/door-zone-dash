@@ -147,6 +147,7 @@ function endAttempt() {   // the end of an attempt, cleared or crashed: the map 
   const was = saveRecord(score, sense, stars);
   saveGhost(score);
   mode = "over"; overAt = performance.now(); $("topbar").hidden = true; $("room").hidden = true; $("event").hidden = true;
+  if (finaleDue()) { startFinale(); return; }
   const next = run.kind === "level" && run.cleared && run.level + 1 < levelList(run.set).length ? run.level + 1 : -1;
   let go = "Retry", goTo = () => start(run.kind, run.kind === "level" ? [run.set, run.level] : practiceName);
   if (next >= 0) { go = "Next level"; goTo = () => start("level", [run.set, next]); }
@@ -301,6 +302,7 @@ $("ghostOn").onclick = () => setGhost(true); $("ghostOff").onclick = () => setGh
 paintSettings();
 
 function showMenu() {   // back to the start card, with a fresh street rolling behind it
+  clearFinale();
   rand = Math.random; run = null; practiceName = null;
   ORDER = levelList("rev8"); clearFx(); reset(); mode = "menu";
   rider.visible = true; slow = 0;
@@ -323,6 +325,7 @@ function fillMenu() {   // Ride goes to the next level to clear; tiles for each 
   modes.textContent = "";
   addLink(modes, `Daily · ${dayLabel()}${daily ? ` · best ${daily.dist} m` : ""}`, () => start("daily"), false);
   addLink(modes, "Endless", () => start("endless"), nextLevel("rev8") >= 0, "clear the five Rev8 levels first");
+  addLink(modes, "Finale", startFinale, nextLevel("rev8") >= 0, "clear the five Rev8 levels first");
   const other = menuSet === "rev8" ? "Pacific Heights levels (OS1-128)" : "Rev8 levels";
   addLink(modes, other, () => { menuSet = menuSet === "rev8" ? "ph" : "rev8"; fillMenu(); }, false);
   fillPractice($("practice"));

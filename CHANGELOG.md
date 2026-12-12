@@ -2,6 +2,9 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## Unreleased
+- Finale: clearing level 5 (or Finale on the start card once all five are cleared) plays a skippable fly-over of the five Rev8 streets, their riding side lit green, amber or red every half metre and your best line drawn over it, with what these streets allow and the wider Pacific Heights measurement, then a card with your stars and street sense.
+
 ## v0.15.0
 - Game code split into modules under `js/` (no behaviour change; seeded runs identical).
 - This repo is now only the game: the paper and its links are removed.
