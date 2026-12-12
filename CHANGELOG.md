@@ -2,6 +2,13 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## v0.11.0
+- Calmer screen: one top bar, one status panel at the bottom (room to pass in words and colour, the width, the car behind), one message at a time; the menu, settings and end card trimmed down.
+- The rider is never hidden behind lidar dots, dots are smaller, and the road shows room to pass as one coloured line beside the door-zone hatch.
+- Quicker back on the bike: any key skips the tumble and replay; respawn clears the traffic around you; doors always crack open before they swing.
+- Camera lifts over car and truck roofs and hides a vehicle right at the lens; darker first-person gloves.
+- Removed free steering, the See-through and What it is looks, and the Head-on and Crash test practice runs; fixed the Auto look crossfade.
+
 ## v0.10.0
 - Unfair crashes fixed (mid-air rear-ends, roof to roof, sidewalk colliders, leaving a ghost inside a vehicle); crashes say what hit you.
 - Optional free steering (Settings → Steering).
