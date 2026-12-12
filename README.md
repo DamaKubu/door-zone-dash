@@ -94,6 +94,7 @@ view wobbles), and resets the street-sense multiplier. The next one, a head-on i
 - **Ghost:** on (default) or off. On levels, the daily street and practice, a faint rider shows your best go on the
   same street.
 - **Music:** on or off.
+- **Play log:** on (default) or off. Records your runs in this browser only (frame times, inputs and what they did, jumps, events, crashes, dot loads, errors; the last few runs, 200 KB at most). **Copy log** copies a summary line and the log (if the phone won't allow it, the text shows to copy by hand); **Clear** empties it. `python3 tools/read_log.py log.txt` prints a report from a copied log.
 
 ## Practice
 
@@ -109,6 +110,7 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 |---|---|
 | `index.html` | the page: layout, styles, and the scripts below in order |
 | `js/core.js` | shared helpers (seeded random, storage), renderer, scene, camera, game-wide constants and state |
+| `js/logger.js` | the play log: frame times, inputs, jumps, events, crashes, errors; Settings → Play log |
 | `js/models.js` | low-poly meshes: bike, rider, vehicles, doors, people, cones, coins |
 | `js/render.js` | lidar dots (shader, looks, quality, streaming), street guide, cameras, crash replay |
 | `js/levels.js` | scanned blocks and lanes, ride orders, level progress and records, daily street, ghost |
@@ -118,6 +120,7 @@ Test hooks (add to the URL): `#bot` (the game plays itself and logs), `#lanes`, 
 | `js/ui.js` | status panel, messages, debrief card, settings, menu |
 | `js/main.js` | input, starting a ride, practice set-ups, frame loop, boot, test hooks |
 | `classic.html` | classic mode |
+| `tools/read_log.py` | prints a readable report from a copied play log |
 | `street.js` | builds the low-poly street from the measured kerbs, cars, trees, poles and buildings |
 | `levels_rev8.json` | the five Rev8 blocks: length, kerb lines, parked cars, free width, scene features, recording |
 | `rev8_layers0.png` … `rev8_layers4.png` | their dots with colour, 600,000–640,000 a block, packed losslessly into PNGs (about 4.8 MB each); fetched as you ride |

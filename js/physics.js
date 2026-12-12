@@ -28,7 +28,7 @@ function update(dt) {
   if (P.jumpBuf > 0 && (!P.air || P.coyote > 0)) {
     P.jumpBuf = 0; P.coyote = 0; P.vy = JUMP * (hurt("leg") ? 0.9 : 1); P.air = true; P.takeoffY = P.y;
     P.sqA = -0.45; P.sqT = 0;
-    sfx("jump");
+    sfx("jump"); playLog.takeoff();
   }
   P.jumpBuf = Math.max(0, P.jumpBuf - dt); P.coyote = Math.max(0, P.coyote - dt); P.bumpT = Math.max(0, P.bumpT - dt); P.hurtT = Math.max(0, P.hurtT - dt);
   let support = 0, supportBy = null, wall = null;
@@ -253,7 +253,7 @@ function land(h, by, yBefore) {
   P.yOff = Math.min(0, yBefore - h);   // scrambled up onto a roof: the body catches up over a few frames instead of popping
   P.y = h; P.air = false; P.vy = 0; P.coyote = COYOTE;
   P.sqA = 0.3 + 0.6 * impact; P.sqT = 0;
-  sfx("land");
+  sfx("land"); playLog.land(h, by);
   if (h <= 0.2) { P.chain = 0; P.lastRoof = null; P.headOn = 0; return; }
   if (by && by.kind === "oncoming") { headOnHop(by); return; }
   if (by === P.lastRoof) return;
@@ -265,14 +265,14 @@ function headOnHop(o) {   // landed on a car coming straight at you: its roof fl
   const bonus = HEAD_ON_COINS * P.headOn;
   P.coins += bonus; P.lastRoof = o;
   P.vy = JUMP * 0.9; P.air = true; P.coyote = 0; P.takeoffY = P.y; P.sqA = -0.4; P.sqT = 0;
-  popText(`HEAD-ON HOP ×${P.headOn}  +${bonus}`); sfx("honk");
+  popText(`HEAD-ON HOP ×${P.headOn}  +${bonus}`); sfx("honk"); playLog.event("head-on", P.headOn);
 }
 function bounceBack() {   // clipped something side-on: back to the lane you came from
   setLane(P.prevLane); P.bumpT = BUMP_GRACE; shake = Math.max(shake, 0.3); sfx("bonk");
 }
 function startSurf(c) {
   c.surfed = true; c.rideT = 0; c.coinT = 0; c.got = 0;
-  P.coins += 5; sfx("honk");
+  P.coins += 5; sfx("honk"); playLog.event("surf");
   const w = sprite(pick(["FREE RIDE!", "WHEEE!", "CAR SURF!"]), "#7cf0ff"); w.position.set(P.x, 3.2, -(P.s + 2)); scene.add(w); fx.push({ m: w, word: true, follow: true, t: 0, life: 0.9 });
 }
 function surfTick(c, dt) {
@@ -281,7 +281,7 @@ function surfTick(c, dt) {
   if (c.rideT >= SURF_TIME) hopOff(c);
 }
 function hopOff(c) {   // the ride is over: a little hop off the back, and the driver speeds away
-  c.shrug = true; P.onCar = null;
+  c.shrug = true; P.onCar = null; playLog.event("surf-end", c.got);
   if (!P.air) { P.vy = 6.5; P.air = true; P.coyote = 0; P.sqA = -0.35; P.sqT = 0; sfx("jump"); }
   const w = sprite(pick(["THANKS!", "CHEERS!", "BYE!"]), "#7cf0ff"); w.position.set(P.x, 3.0, -(P.s + 2)); scene.add(w); fx.push({ m: w, word: true, follow: true, t: 0, life: 0.8 });
 }
@@ -562,6 +562,7 @@ function ouch(o) {
 }
 function crash(o) {
   if (P.dead) return;
+  playLog.crash(o, lightCrash(o));
   P.hitBy = o.kind;
   if (CRASH_LOG) { logCrash(o); }
   if (lightCrash(o)) { ouch(o); return; }

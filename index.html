@@ -39,6 +39,7 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
 .looks button { background: transparent; color: var(--dim); border: 1px solid var(--line); border-radius: 99px; padding: 6px 8px; font: 600 12px var(--mono); }
 .looks button.on { background: var(--hot); border-color: var(--hot); color: #1a0b03; }
+.settings .logtext { width: 100%; height: 110px; box-sizing: border-box; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: 400 10px var(--mono); }
 .settings .close { justify-self: end; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 99px; padding: 5px 14px; font: 600 12px var(--mono); }
 .status { position: fixed; z-index: 4; bottom: var(--bottom); left: 50%; transform: translateX(-50%); pointer-events: none; width: min(300px, calc(100vw - 28px)); box-sizing: border-box;
   display: grid; gap: 5px; background: var(--glass); border: 1px solid var(--line); border-left: 6px solid var(--green); border-radius: 10px; padding: 6px 12px; font: 600 12px var(--mono); }
@@ -153,6 +154,9 @@ h2 { margin: 0; font-size: 32px; }
   <div class="row"><span>Quality</span><div class="seg" id="quality"></div></div>
   <div class="row"><span>Ghost</span><div class="seg"><button type="button" id="ghostOn">On</button><button type="button" id="ghostOff">Off</button></div></div>
   <div class="row"><span>Music <small>(M)</small></span><div class="seg"><button type="button" id="musicOn">On</button><button type="button" id="musicOff">Off</button></div></div>
+  <div class="row"><span>Play log <small id="logSize"></small></span><div class="seg"><button type="button" id="logOn">On</button><button type="button" id="logOff">Off</button></div></div>
+  <div class="row"><small>stays on this device</small><div class="seg"><button type="button" id="logCopy">Copy log</button><button type="button" id="logClear">Clear</button></div></div>
+  <textarea class="logtext" id="logText" hidden></textarea>
   <button type="button" class="close" id="closeSettings">Done</button>
 </div>
 <div class="pop" id="pop"><b id="popText"></b><small id="popSub"></small></div>
@@ -181,6 +185,7 @@ h2 { margin: 0; font-size: 32px; }
 </div>
 
 <script src="js/core.js"></script>
+<script src="js/logger.js"></script>
 <script src="js/models.js"></script>
 <script src="js/render.js"></script>
 <script src="js/levels.js"></script>

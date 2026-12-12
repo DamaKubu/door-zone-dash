@@ -324,7 +324,7 @@ function trackPasses(dt) {   // after a safe pass with you in the door zone: bac
     if (c.close && !c.closeDone && c.s > P.s - 1.2 && c.s - 4.5 < P.s + 0.5) { closePass(c); }
   }
   if (P.inOutT > 0) {
-    if (P.lane >= 1) { P.inOutT = 0; const pts = IN_AND_OUT_BONUS * P.sense; P.coins += pts; popText(`IN AND OUT  +${pts}`, 1200); senseUp(); }
+    if (P.lane >= 1) { P.inOutT = 0; const pts = IN_AND_OUT_BONUS * P.sense; P.coins += pts; popText(`IN AND OUT  +${pts}`, 1200); senseUp(); playLog.event("in-out"); }
     else { P.inOutT = Math.max(0, P.inOutT - dt); }
   }
 }

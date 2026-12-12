@@ -253,6 +253,7 @@ async function tendDots() {   // one block at a time: fetch what's coming, let g
     dotsLoading = next;
     try { await loadDots(next); } catch (e) { prepare(next).failed = true; console.error("dots for block " + next + " didn't load", e); }
     dotsRate = LAYERS.levels[String(next)].bytes / Math.max(0.05, (performance.now() - t0) / 1000);
+    playLog.dotsLoaded(next, performance.now() - t0, !prepare(next).failed, LAYERS.levels[String(next)].bytes);
   }
   dotsBusy = false; dotsLoading = -1;
 }
