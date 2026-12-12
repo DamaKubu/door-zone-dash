@@ -2,6 +2,12 @@
 
 Play the latest at https://damakubu.github.io/door-zone-dash/ and the original at https://damakubu.github.io/door-zone-dash/releases/v0.1.0/
 
+## v0.13.0
+- Levels instead of hearts: each Rev8 block is a level with one life, a quick Retry on the same seeded street, stars, and the next level unlocked; the Pacific Heights blocks are a second set, and Endless opens once all five Rev8 levels are cleared.
+- A short debrief after every attempt: a top-down map of the street coloured by room to pass with your line and the close passes, doors and held lanes on it, one plain sentence, and a quiet street-sense score with your best.
+- Daily street: the same seeded ride for everyone that day, a copyable share line, your best and your streak kept as a record.
+- Ghost of your best go on levels, the daily street and practice (Settings → Ghost).
+
 ## v0.12.0
 - The main ride is now Ouster OS1 Max (Rev8) data in the sensor's own colour: The Embarcadero, Gough St and Jackson St in Chinatown, from calm to the door-zone squeeze, round and round.
 - The Auto look opens on native colour (white-balanced and brightened for the game camera), then reflectivity, near-IR and height.

@@ -7,12 +7,16 @@ Traffic, opening doors and obstacles are made up.
 
 | Ride | Blocks | Recording (Ouster Studio public sample data) |
 |---|---|---|
-| **Ride** (Rev8, colour) | The Embarcadero, 189 m: a calm start, all room to pass | *Traffic lights on Embarcadero* (`Traffic-lights-on-Embarcadero.osf`) |
+| **Levels 1–5** (Rev8, colour) | The Embarcadero, 189 m: a calm start, all room to pass | *Traffic lights on Embarcadero* (`Traffic-lights-on-Embarcadero.osf`) |
 | | Gough St, 135 m + 95 m, one-way, all room to pass | *Drive on Gough Street: brake lights, signal change* (`Drive-on-Gough-Street-Brakelights-Signal-change.osf`) |
 | | Jackson St in Chinatown, 143 m + 121 m, one-way, mostly door zone | *Chinatown - Busy Intersection in Native Color* (`chinatown.osf`) |
-| **Extended ride** (OS1-128) | 23 Pacific Heights blocks: California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough, Buchanan and Washington St | an Ouster OS1-128 drive through Pacific Heights |
+| **Pacific Heights levels** (OS1-128) | 23 Pacific Heights blocks: California, Sacramento, Fillmore, Laguna, Webster, Jackson, Gough, Buchanan and Washington St | an Ouster OS1-128 drive through Pacific Heights |
 
-Both rides loop; the speed keeps rising the further you go.
+Each block is a level: reach its end to clear it and unlock the next. One life: a hard crash ends the attempt, and
+Retry (any key) puts you back on the same street with the same traffic. Clear all five Rev8 levels to open **Endless**
+(the Rev8 blocks round and round, getting faster). **Daily** is the same street for everyone that day; it ends with a
+line you can copy and share, and keeps your best and your streak of days as a record (no penalty for missing one).
+Progress stays in your browser.
 
 Play it at https://damakubu.github.io/door-zone-dash/
 
@@ -43,7 +47,15 @@ Cars from behind read the next 25 m of street, and come more often where it is n
   LANE pays for every second it waited.
 
 Reading the street right raises the street-sense multiplier (×2 to ×4 on coins and these bonuses); a close pass resets
-it. The end card says how much of your ride had room for a legal pass. Practice runs skip the tailgating.
+it. Practice runs skip the tailgating.
+
+**After each attempt** a short debrief: a top-down map of the street you rode, coloured by room to pass, with your line
+drawn over it (door zone, lane, centre line, sidewalk) and marks where a car close-passed you, a door hit you or you held
+your lane; one plain sentence on where you rode against what the street allowed; and how much of the ride had room for
+a legal pass. **Street sense** (0–100) is logged quietly while you ride and only shown there: time spent where your
+position fits the street (out of the door zone on green and amber, on the centre line on red), less close passes,
+doors and bumps, plus held lanes. Stars: one for clearing a level, two for street sense 60+, three for 80+ with no close
+pass.
 
 ## Play
 
@@ -69,10 +81,9 @@ cars: illegal in San Francisco (Transportation Code 7.2.12), so after 3 s it cos
   but not from a car roof.
 - **Cars from behind:** jump as one reaches you to surf its roof for 3.5 s.
 
-**Hearts:** a run has 3. A light crash costs an arm (slower lane changes), then a leg (slower, lower jump), then your
-head (the view wobbles); the next one, a head-on into something big, or a hard crash at 58 km/h or more costs a heart.
-Each lost heart gets a slow-motion replay and three judges who score the crash style; any key skips it. The last heart
-ends the run with the score, the best crash and how much of the ride had room to pass.
+**Crashes:** a light crash costs an arm (slower lane changes), then a leg (slower, lower jump), then your head (the
+view wobbles), and resets the street-sense multiplier. The next one, a head-on into something big, or a hard crash at
+58 km/h or more ends the attempt, with a slow-motion replay (any key skips it) and a crash-style score.
 
 ## Settings
 
@@ -81,6 +92,8 @@ ends the run with the score, the best crash and how much of the ride had room to
   Height, Drawn street (the low-poly model built from the scan).
 - **Camera:** Behind (default), Chase, POV (bars, gloves and a mirror that shows the car behind).
 - **Quality:** Auto (low on phones, steps down if a ride stays under 50 fps), High, Low.
+- **Ghost:** on (default) or off. On levels, the daily street and practice, a faint rider shows your best go on the
+  same street.
 - **Music:** on or off.
 
 ## Practice
